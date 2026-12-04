@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { PMTiles } from 'pmtiles';
 import { config, paths } from './config.js';
 import { requireUser } from './auth.js';
+import { getSetting } from './db.js';
 
 /** pmtiles Source reading byte ranges from a local file. */
 class NodeFileSource {
@@ -143,24 +144,48 @@ export function tileRoutes(app) {
     return reply.code(204).header('cache-control', 'private, max-age=86400').send();
   });
 
+  /** Server regions (countries) a user can download as a whole. */
+  app.get('/api/regions', { preHandler: requireUser }, async () => {
+    const regions = getSetting('regions', []);
+    return regions.map((r) => {
+      const e = layers.basemap.find((b) => b.id === r.id);
+      return { id: r.id, name: r.name, bbox: r.bbox, basemapSize: e?.size ?? 0, ready: !!e, updatedAt: r.basemap?.updatedAt ?? null };
+    }).filter((r) => r.ready);
+  });
+
   /**
-   * Prepare offline packs for a bounding box: one small .pmtiles per source archive,
-   * cut with `pmtiles extract`. The phone downloads and stores them in IndexedDB.
+   * Prepare offline packs: one .pmtiles per source archive, cut with `pmtiles extract`.
+   * body: { bbox, maxzoom } for a visible area, or { regionId, maxzoom } for a whole country.
+   * A whole country at full detail is served straight from the server file (no copy).
    */
   app.post('/api/offline/prepare', { preHandler: requireUser }, async (req, reply) => {
-    const bbox = parseBbox(req.body?.bbox);
     const maxzoom = Math.min(Math.max(parseInt(req.body?.maxzoom, 10) || 13, 6), config.maxZoom);
-    if (!bbox) return reply.code(400).send({ error: 'invalid_bbox' });
-    const area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]);
-    if (area > 40) return reply.code(400).send({ error: 'area_too_large' });
+    const regionId = req.body?.regionId ? String(req.body.regionId) : null;
+    let bbox;
+    if (regionId) {
+      const r = getSetting('regions', []).find((x) => x.id === regionId);
+      const e = layers.basemap.find((b) => b.id === regionId);
+      if (!r || !e) return reply.code(404).send({ error: 'unknown_region' });
+      bbox = headerBounds(e.header);
+    } else {
+      bbox = parseBbox(req.body?.bbox);
+      if (!bbox) return reply.code(400).send({ error: 'invalid_bbox' });
+      const area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]);
+      if (area > 40) return reply.code(400).send({ error: 'area_too_large' });
+    }
 
     const packs = [];
     for (const [layer, entries] of Object.entries(layers)) {
       for (const e of entries) {
+        if (regionId && layer === 'basemap' && e.id !== regionId) continue; // only the country itself
         const hb = headerBounds(e.header);
         if (!intersects(bbox, hb)) continue;
         const clip = [Math.max(bbox[0], hb[0]), Math.max(bbox[1], hb[1]), Math.min(bbox[2], hb[2]), Math.min(bbox[3], hb[3])];
         const z = Math.min(maxzoom, e.header.maxZoom);
+        if (regionId && layer === 'basemap' && z >= e.header.maxZoom) {
+          packs.push({ id: `full-${e.id}`, layer, source: e.id, bounds: hb, maxzoom: e.header.maxZoom, size: e.size });
+          continue;
+        }
         const id = crypto.createHash('sha1').update(JSON.stringify([layer, e.file, e.mtime, clip, z])).digest('hex');
         const out = path.join(paths.extractDir, `${id}.pmtiles`);
         if (!fs.existsSync(out)) {
@@ -180,13 +205,26 @@ export function tileRoutes(app) {
     return { packs };
   });
 
+  /** Download a prepared pack. Supports `Range: bytes=N-` so the phone can resume. */
   app.get('/api/offline/file/:id', { preHandler: requireUser }, async (req, reply) => {
-    if (!/^[a-f0-9]{40}$/.test(req.params.id)) return reply.code(404).send();
-    const file = path.join(paths.extractDir, `${req.params.id}.pmtiles`);
-    if (!fs.existsSync(file)) return reply.code(404).send({ error: 'expired' });
+    const { id } = req.params;
+    let file;
+    if (/^[a-f0-9]{40}$/.test(id)) file = path.join(paths.extractDir, `${id}.pmtiles`);
+    else if (/^full-[a-z0-9-]+$/.test(id)) file = layers.basemap.find((b) => b.id === id.slice(5))?.file;
+    if (!file || !fs.existsSync(file)) return reply.code(404).send({ error: 'expired' });
+    const size = fs.statSync(file).size;
     reply.header('content-type', 'application/octet-stream');
-    reply.header('content-length', fs.statSync(file).size);
     reply.header('cache-control', 'no-store');
+    reply.header('accept-ranges', 'bytes');
+    const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    if (m) {
+      const start = Number(m[1]);
+      const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return reply.code(416).header('content-range', `bytes */${size}`).send();
+      reply.code(206).header('content-range', `bytes ${start}-${end}/${size}`).header('content-length', end - start + 1);
+      return reply.send(fs.createReadStream(file, { start, end }));
+    }
+    reply.header('content-length', size);
     return reply.send(fs.createReadStream(file));
   });
 }

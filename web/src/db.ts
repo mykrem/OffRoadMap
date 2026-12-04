@@ -34,14 +34,31 @@ export interface OfflineRegion {
   size: number;
   createdAt: number;
   packIds: string[];
+  /** set when a whole server region (country) was downloaded */
+  serverRegionId?: string;
+  /** 'partial' while (or after an interrupted) download */
+  status?: 'complete' | 'partial';
 }
 
 export interface Pack {
   id: string;
   regionId: string;
   layer: string;
+  source?: string;
+  /** id of the file on the server (for resuming) */
+  serverId?: string;
   bounds: [number, number, number, number];
   maxzoom: number;
+  size?: number;
+  downloaded?: number;
+  complete?: boolean;
+  /** v1 packs kept the whole archive in one Blob; v2 packs use the chunks store */
+  blob?: Blob;
+}
+
+export interface Chunk {
+  packId: string;
+  idx: number;
   blob: Blob;
 }
 
@@ -55,6 +72,7 @@ interface Schema extends DBSchema {
   items: { key: string; value: Item };
   regions: { key: string; value: OfflineRegion };
   packs: { key: string; value: Pack; indexes: { regionId: string } };
+  chunks: { key: [string, number]; value: Chunk };
   photos: { key: string; value: Photo };
   meta: { key: string; value: unknown };
 }
@@ -63,14 +81,17 @@ let dbp: Promise<IDBPDatabase<Schema>> | null = null;
 
 export function idb() {
   if (!dbp) {
-    dbp = openDB<Schema>('offroadmap', 1, {
-      upgrade(db) {
-        db.createObjectStore('items', { keyPath: 'id' });
-        db.createObjectStore('regions', { keyPath: 'id' });
-        const packs = db.createObjectStore('packs', { keyPath: 'id' });
-        packs.createIndex('regionId', 'regionId');
-        db.createObjectStore('photos', { keyPath: 'id' });
-        db.createObjectStore('meta');
+    dbp = openDB<Schema>('offroadmap', 2, {
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          db.createObjectStore('items', { keyPath: 'id' });
+          db.createObjectStore('regions', { keyPath: 'id' });
+          const packs = db.createObjectStore('packs', { keyPath: 'id' });
+          packs.createIndex('regionId', 'regionId');
+          db.createObjectStore('photos', { keyPath: 'id' });
+          db.createObjectStore('meta');
+        }
+        if (oldVersion < 2) db.createObjectStore('chunks', { keyPath: ['packId', 'idx'] });
       },
     });
   }

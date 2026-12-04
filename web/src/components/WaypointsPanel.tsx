@@ -6,7 +6,8 @@ import { fmtCoord } from '../geo';
 import { recorder } from '../recorder';
 import type { WaypointData } from '../db';
 import { mapInstance } from './MapView';
-import { Sheet } from './ui';
+import { startNavigation } from './GoTrackPanel';
+import { MaybeSheet } from './ui';
 
 export async function createWaypointAt(lon: number, lat: number, ele: number | null = null) {
   const n = new Date();
@@ -26,7 +27,7 @@ function Photo(props: { id: string }) {
   return url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} class="thumb" alt="" /></a> : null;
 }
 
-export function WaypointEditor(props: { id: string; onClose: () => void }) {
+export function WaypointEditor(props: { id: string; onClose: () => void; embedded?: boolean }) {
   const { waypoints } = useStore();
   const wp = waypoints.find((w) => w.id === props.id);
   const [draft, setDraft] = useState<WaypointData | null>(wp?.data ?? null);
@@ -39,7 +40,7 @@ export function WaypointEditor(props: { id: string; onClose: () => void }) {
   const navUrl = isApple ? `https://maps.apple.com/?daddr=${draft.lat},${draft.lon}` : geo;
 
   return (
-    <Sheet title={draft.name} onClose={props.onClose}>
+    <MaybeSheet embedded={props.embedded} title={draft.name} onClose={props.onClose}>
       <label>{t('name')}
         <input value={draft.name} onInput={(e) => setDraft({ ...draft, name: (e.target as HTMLInputElement).value })}
           onBlur={() => save(draft)} />
@@ -64,15 +65,16 @@ export function WaypointEditor(props: { id: string; onClose: () => void }) {
           await save({ ...draft, photos: [...(draft.photos || []), id] });
         }} />
         <button class="btn" onClick={() => mapInstance?.flyTo({ center: [draft.lon, draft.lat], zoom: Math.max(mapInstance.getZoom(), 14) })}>{t('zoomTo')}</button>
-        <a class="btn" href={navUrl} target="_blank" rel="noreferrer">🧭 {t('navigateExternal')}</a>
+        <button class="btn primary" onClick={() => { startNavigation({ name: draft.name, lon: draft.lon, lat: draft.lat }); props.onClose(); }}>🧭 {t('navigateTo')}</button>
+        <a class="btn" href={navUrl} target="_blank" rel="noreferrer">↗ {t('navigateExternal')}</a>
         <button class="btn" onClick={() => navigator.clipboard?.writeText(fmtCoord(draft.lat, draft.lon))}>{t('copy')}</button>
         <button class="btn danger" onClick={async () => { if (confirm(t('confirmDelete'))) { await deleteItem(wp.id); props.onClose(); } }}>🗑 {t('delete')}</button>
       </div>
-    </Sheet>
+    </MaybeSheet>
   );
 }
 
-export function WaypointsPanel(props: { onClose: () => void; onOpen: (id: string) => void }) {
+export function WaypointsPanel(props: { onClose: () => void; onOpen: (id: string) => void; embedded?: boolean }) {
   const { waypoints } = useStore();
 
   const addAtCenter = async () => {
@@ -93,7 +95,7 @@ export function WaypointsPanel(props: { onClose: () => void; onOpen: (id: string
   };
 
   return (
-    <Sheet title={t('waypointsTitle')} onClose={props.onClose}>
+    <MaybeSheet embedded={props.embedded} title={t('waypointsTitle')} onClose={props.onClose}>
       <div class="row wrap">
         <button class="btn" onClick={addAtCenter}>⌖ {t('addWaypointCenter')}</button>
         <button class="btn" onClick={addHere}>📍 {t('addWaypointHere')}</button>
@@ -113,6 +115,6 @@ export function WaypointsPanel(props: { onClose: () => void; onOpen: (id: string
           </li>
         ))}
       </ul>
-    </Sheet>
+    </MaybeSheet>
   );
 }

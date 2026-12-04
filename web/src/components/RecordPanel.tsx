@@ -3,7 +3,7 @@ import { fmtDistance, fmtDuration, t } from '../i18n';
 import { useRecorder } from '../recorder';
 import { saveTrack } from '../store';
 import { COLORS } from '../mapstyle';
-import { Sheet } from './ui';
+import { MaybeSheet } from './ui';
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now());
@@ -31,7 +31,7 @@ export function RecordHud(props: { onOpen: () => void }) {
   );
 }
 
-export function RecordPanel(props: { onClose: () => void }) {
+export function RecordPanel(props: { onClose: () => void; embedded?: boolean }) {
   const rec = useRecorder();
   const now = useNow(rec.state === 'recording');
   const s = rec.stats();
@@ -48,7 +48,7 @@ export function RecordPanel(props: { onClose: () => void }) {
   };
 
   return (
-    <Sheet title={t('recordTitle')} onClose={props.onClose}>
+    <MaybeSheet embedded={props.embedded} title={t('recordTitle')} onClose={props.onClose}>
       <div class="stats">
         <div><small>{t('duration')}</small><b>{rec.state === 'idle' ? '0:00' : fmtDuration((rec.state === 'recording' ? now : (rec.coords[rec.coords.length - 1]?.[3] || now)) - rec.startedAt)}</b></div>
         <div><small>{t('distance')}</small><b>{fmtDistance(s.distance)}</b></div>
@@ -70,6 +70,6 @@ export function RecordPanel(props: { onClose: () => void }) {
         {rec.state === 'paused' && <button class="btn danger" onClick={() => { if (confirm(t('confirmDelete'))) rec.stop(); }}>{t('discard')}</button>}
       </div>
       <p class="muted small">{t('recordHint')}</p>
-    </Sheet>
+    </MaybeSheet>
   );
 }

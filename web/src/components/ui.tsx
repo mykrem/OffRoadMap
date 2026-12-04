@@ -47,3 +47,19 @@ export function Progress(props: { value: number | null }) {
     </div>
   );
 }
+
+/** Renders a Sheet, or only the content when embedded in another sheet. */
+export function MaybeSheet(props: { embedded?: boolean; title: string; onClose: () => void; children: ComponentChildren }) {
+  if (props.embedded) return <>{props.children}</>;
+  return <Sheet title={props.title} onClose={props.onClose}>{props.children}</Sheet>;
+}
+
+export function Tabs<T extends string>(props: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div class="segmented tabs">
+      {props.options.map((o) => (
+        <button class={props.value === o.id ? 'active' : ''} onClick={() => props.onChange(o.id)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}

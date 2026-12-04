@@ -4,11 +4,11 @@ import { deleteItem, saveTrack, saveWaypoint, useStore } from '../store';
 import { downloadText, parseGpx, safeFilename, toGpx } from '../gpx';
 import { coordsBBox, trackStats } from '../geo';
 import { mapInstance } from './MapView';
-import { Sheet } from './ui';
+import { MaybeSheet } from './ui';
 
 const PALETTE = ['#ff6a00', '#e11d48', '#2563eb', '#16a34a', '#9333ea', '#0891b2', '#ca8a04', '#111827'];
 
-export function TracksPanel(props: { onClose: () => void }) {
+export function TracksPanel(props: { onClose: () => void; embedded?: boolean }) {
   const { tracks } = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
@@ -32,7 +32,7 @@ export function TracksPanel(props: { onClose: () => void }) {
   };
 
   return (
-    <Sheet title={t('tracksTitle')} onClose={props.onClose}>
+    <MaybeSheet embedded={props.embedded} title={t('tracksTitle')} onClose={props.onClose}>
       <div class="row">
         <button class="btn" onClick={() => fileRef.current?.click()}>📂 {t('importGpx')}</button>
         {tracks.length > 0 && (
@@ -69,6 +69,6 @@ export function TracksPanel(props: { onClose: () => void }) {
           );
         })}
       </ul>
-    </Sheet>
+    </MaybeSheet>
   );
 }

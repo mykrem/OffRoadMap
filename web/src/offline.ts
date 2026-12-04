@@ -4,12 +4,46 @@ import { api } from './api';
 import { idb, uuid, type OfflineRegion, type Pack } from './db';
 import { contains, intersects, tileBounds, type BBox } from './geo';
 
-/** pmtiles Source backed by a Blob stored in IndexedDB. */
+/** Packs are stored as 8 MB chunks, so even a whole country never has to sit in memory. */
+export const CHUNK = 8 * 1024 * 1024;
+
+/** pmtiles Source backed by a single Blob (packs from older app versions). */
 class BlobSource implements Source {
   constructor(private key: string, private blob: Blob) {}
   getKey() { return this.key; }
   async getBytes(offset: number, length: number): Promise<RangeResponse> {
     return { data: await this.blob.slice(offset, offset + length).arrayBuffer() };
+  }
+}
+
+/** pmtiles Source reading from the IndexedDB chunk store. */
+class ChunkedSource implements Source {
+  private cache = new Map<number, Promise<Blob>>();
+  constructor(private packId: string) {}
+  getKey() { return this.packId; }
+  private chunk(idx: number) {
+    let p = this.cache.get(idx);
+    if (!p) {
+      p = idb().then((db) => db.get('chunks', [this.packId, idx])).then((c) => {
+        if (!c) throw new Error(`missing chunk ${this.packId}#${idx}`);
+        return c.blob;
+      });
+      this.cache.set(idx, p);
+      if (this.cache.size > 64) this.cache.delete(this.cache.keys().next().value!);
+    }
+    return p;
+  }
+  async getBytes(offset: number, length: number): Promise<RangeResponse> {
+    const first = Math.floor(offset / CHUNK);
+    const last = Math.floor((offset + length - 1) / CHUNK);
+    const parts: Blob[] = [];
+    for (let i = first; i <= last; i++) {
+      const blob = await this.chunk(i);
+      const from = i === first ? offset - i * CHUNK : 0;
+      const to = i === last ? offset + length - i * CHUNK : CHUNK;
+      parts.push(blob.slice(from, to));
+    }
+    return { data: await new Blob(parts).arrayBuffer() };
   }
 }
 
@@ -22,18 +56,24 @@ export function onPacksChanged(fn: () => void) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+const notify = () => { for (const l of listeners) l(); };
 
 export function setTileVersion(v: number | string) { tileVersion = String(v); }
 
 export async function loadPacks() {
   const all = await (await idb()).getAll('packs');
-  packs = all.map((p) => ({
-    id: p.id, layer: p.layer, bounds: p.bounds, maxzoom: p.maxzoom,
-    pm: new PMTiles(new BlobSource(p.id, p.blob)),
-  }));
-  for (const l of listeners) l();
+  packs = all
+    .filter((p) => p.blob || p.complete)
+    .map((p) => ({
+      id: p.id, layer: p.layer, bounds: p.bounds, maxzoom: p.maxzoom,
+      pm: new PMTiles(p.blob ? new BlobSource(p.id, p.blob) : new ChunkedSource(p.id)),
+    }))
+    // smaller (more detailed / more local) packs first
+    .sort((a, b) => area(a.bounds) - area(b.bounds));
+  notify();
 }
 
+const area = (b: BBox) => (b[2] - b[0]) * (b[3] - b[1]);
 const EMPTY = { data: new ArrayBuffer(0) };
 
 /**
@@ -75,53 +115,138 @@ export async function listRegions(): Promise<OfflineRegion[]> {
 }
 
 export interface PreparedPack { id: string; layer: string; source: string; bounds: BBox; maxzoom: number; size: number }
+export interface ServerRegion { id: string; name: string; bbox: BBox; basemapSize: number; updatedAt: number | null }
 
-export function prepareRegion(bbox: BBox, maxzoom: number) {
+export const listServerRegions = () => api<ServerRegion[]>('/api/regions');
+
+export function prepareArea(bbox: BBox, maxzoom: number) {
   return api<{ packs: PreparedPack[] }>('/api/offline/prepare', { body: { bbox, maxzoom } });
 }
 
-async function fetchBlob(url: string, onBytes: (n: number) => void, signal?: AbortSignal): Promise<Blob> {
-  const res = await fetch(url, { credentials: 'same-origin', signal });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
-  const reader = res.body.getReader();
-  const chunks: BlobPart[] = [];
+export function prepareCountry(regionId: string, maxzoom: number) {
+  return api<{ packs: PreparedPack[] }>('/api/offline/prepare', { body: { regionId, maxzoom } });
+}
+
+/** Create the region record (status partial) and its pack records, then download. */
+export async function startDownload(
+  name: string, bbox: BBox, maxzoom: number, prepared: PreparedPack[], serverRegionId: string | undefined,
+  onProgress: (done: number, total: number) => void, signal?: AbortSignal,
+) {
+  const regionId = uuid();
+  const db = await idb();
+  const tx = db.transaction(['packs', 'regions'], 'readwrite');
+  const packIds: string[] = [];
+  for (const p of prepared) {
+    const id = `${regionId}:${p.layer}:${p.source}`;
+    packIds.push(id);
+    tx.objectStore('packs').put({
+      id, regionId, layer: p.layer, source: p.source, serverId: p.id, bounds: p.bounds, maxzoom: p.maxzoom,
+      size: p.size, downloaded: 0, complete: false,
+    });
+  }
+  const region: OfflineRegion = {
+    id: regionId, name, bbox, maxzoom, size: prepared.reduce((s, p) => s + p.size, 0), createdAt: Date.now(),
+    packIds, serverRegionId, status: 'partial',
+  };
+  tx.objectStore('regions').put(region);
+  await tx.done;
+  notify();
+  await resumeDownload(regionId, onProgress, signal);
+  return region;
+}
+
+/** Continue an interrupted download (also used for the first run). */
+export async function resumeDownload(regionId: string, onProgress: (done: number, total: number) => void, signal?: AbortSignal) {
+  const db = await idb();
+  const region = await db.get('regions', regionId);
+  if (!region) throw new Error('region not found');
+  let packList = await db.getAllFromIndex('packs', 'regionId', regionId);
+
+  // server extracts expire after a few hours: ask the server again; ids are deterministic
+  if (packList.some((p) => !p.complete)) {
+    const fresh = region.serverRegionId
+      ? await prepareCountry(region.serverRegionId, region.maxzoom)
+      : await prepareArea(region.bbox, region.maxzoom);
+    for (const p of packList) {
+      const f = fresh.packs.find((x) => x.layer === p.layer && x.source === p.source);
+      if (!f || p.complete) continue;
+      if (f.id !== p.serverId || f.size !== p.size) {
+        // data changed on the server: restart this pack
+        await deleteChunks(p.id);
+        Object.assign(p, { serverId: f.id, size: f.size, bounds: f.bounds, maxzoom: f.maxzoom, downloaded: 0 });
+        await db.put('packs', p);
+      }
+    }
+    packList = await db.getAllFromIndex('packs', 'regionId', regionId);
+  }
+
+  const total = packList.reduce((s, p) => s + (p.size || 0), 0);
+  let done = packList.reduce((s, p) => s + (p.complete ? p.size || 0 : p.downloaded || 0), 0);
+  onProgress(done, total);
+  const wake = await navigator.wakeLock?.request('screen').catch(() => null);
+  try {
+    for (const p of packList) {
+      if (p.complete || p.blob) continue;
+      await downloadPack(p, (n) => { done += n; onProgress(done, total); }, signal);
+    }
+  } finally {
+    wake?.release().catch(() => {});
+  }
+  await db.put('regions', { ...region, status: 'complete', size: total });
+  await prefetchMapAssets();
+  await loadPacks();
+}
+
+async function downloadPack(p: Pack, onBytes: (n: number) => void, signal?: AbortSignal) {
+  const db = await idb();
+  let offset = p.downloaded || 0; // always a multiple of CHUNK
+  const headers: Record<string, string> = offset ? { range: `bytes=${offset}-` } : {};
+  const res = await fetch(`/api/offline/file/${p.serverId}`, { credentials: 'same-origin', signal, headers });
+  if (offset && res.status === 200) offset = 0; // server ignored the range: start over
+  else if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  if (offset === 0 && p.downloaded) { await deleteChunks(p.id); }
+
+  const reader = res.body!.getReader();
+  let parts: Uint8Array[] = [];
+  let buffered = 0;
+  const flush = async () => {
+    if (!buffered) return;
+    await db.put('chunks', { packId: p.id, idx: Math.floor(offset / CHUNK), blob: new Blob(parts as BlobPart[]) });
+    offset += buffered;
+    parts = [];
+    buffered = 0;
+    p.downloaded = offset;
+    await db.put('packs', p);
+  };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    // copy into a Blob part right away so large downloads do not pile up as JS buffers
-    chunks.push(new Blob([value]));
-    onBytes(value.byteLength);
+    let v = value;
+    while (v.byteLength) {
+      const take = Math.min(v.byteLength, CHUNK - buffered);
+      parts.push(v.subarray(0, take));
+      buffered += take;
+      v = v.subarray(take);
+      onBytes(take);
+      if (buffered === CHUNK) await flush();
+    }
   }
-  return new Blob(chunks, { type: 'application/octet-stream' });
+  await flush();
+  p.complete = true;
+  p.size = offset;
+  await db.put('packs', p);
 }
 
-export async function downloadRegion(
-  name: string, bbox: BBox, maxzoom: number, prepared: PreparedPack[],
-  onProgress: (done: number, total: number) => void, signal?: AbortSignal,
-) {
-  const total = prepared.reduce((s, p) => s + p.size, 0);
-  let done = 0;
-  const regionId = uuid();
-  const stored: Pack[] = [];
-  for (const p of prepared) {
-    const blob = await fetchBlob(`/api/offline/file/${p.id}`, (n) => { done += n; onProgress(done, total); }, signal);
-    stored.push({ id: `${regionId}:${p.layer}:${p.source}`, regionId, layer: p.layer, bounds: p.bounds, maxzoom: p.maxzoom, blob });
-  }
+async function deleteChunks(packId: string) {
   const db = await idb();
-  const tx = db.transaction(['packs', 'regions'], 'readwrite');
-  for (const p of stored) tx.objectStore('packs').put(p);
-  const region: OfflineRegion = { id: regionId, name, bbox, maxzoom, size: done, createdAt: Date.now(), packIds: stored.map((p) => p.id) };
-  tx.objectStore('regions').put(region);
-  await tx.done;
-  await prefetchMapAssets();
-  await loadPacks();
-  return region;
+  await db.delete('chunks', IDBKeyRange.bound([packId, 0], [packId, Number.MAX_SAFE_INTEGER]));
 }
 
 export async function deleteRegion(id: string) {
   const db = await idb();
+  const keys = await db.getAllKeysFromIndex('packs', 'regionId', id);
+  for (const k of keys) await deleteChunks(k);
   const tx = db.transaction(['packs', 'regions'], 'readwrite');
-  const keys = await tx.objectStore('packs').index('regionId').getAllKeys(id);
   for (const k of keys) tx.objectStore('packs').delete(k);
   tx.objectStore('regions').delete(id);
   await tx.done;

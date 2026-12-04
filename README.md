@@ -6,13 +6,18 @@ Saját üzemeltetésű, **offline is működő offroad térkép Európához**: t
 
 ## Funkciók
 
+**Felület:** teljes képernyős térkép, alul 5 menüpont – *Felfedezés* (keresés, közeli offroad utak, helyek), *Offline térképek*, *Saját tartalom* (trackek, pontok), *Eszközök* (távolságmérés, ugrás koordinátára, 2D/3D), *Indulás & Track* (felvétel, navigálás ponthoz). Bal alul a **tevékenység-választó** (Földút / Nehéz terep–4x4 / Nem tiltott utak / Minden út), jobb alul térképstílus (Terep / Világos / Sötét / Szürke, 2D/3D) és GPS gomb.
+
 - **Offroad réteg** az OpenStreetMap-ből: földutak (`highway=track`), burkolatlan utak, 4x4 utak
   - színezés a **behajtási szabály** szerint (`motorcar` → `motor_vehicle` → `vehicle` → `access`):
     zöld = engedélyezett, narancs = célforgalom/korlátozott, piros = tilos/magán/erdészeti/mezőgazdasági, lila = nincs adat
   - szaggatott vonal: rosszabb minőségű út (`tracktype` grade3–5), fekete szegély: `4wd_only`
   - sorompók/kapuk, gázlók, hasznos pontok (kút, forrás, kemping, kilátó, menedékház)
   - koppintásra részletek (burkolat, minőség, behajtás…)
-- **Offline régiók**: a képernyőn látható terület letöltése a telefonra (z12–z14), utána net nélkül is működik
+- **Offline térképek**:
+  - **teljes ország** letöltése a telefonra (a szerverre telepített országokból), vagy
+  - a képernyőn látható terület (z12–z14)
+  - 8 MB-os darabokban tárolva, megszakadás után **folytatható**
 - **GPS track felvétel** (táv, idő, sebesség, emelkedés), a félbehagyott felvétel újraindítás után is megmarad
 - **GPX import/export** (trackek és pontok)
 - **Waypointok** jegyzettel, színnel, **fotókkal**; hosszú nyomás a térképen = új pont

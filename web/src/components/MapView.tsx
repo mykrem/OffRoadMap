@@ -3,7 +3,8 @@ import * as maplibregl from 'maplibre-gl';
 import type { Map as MlMap, GeoJSONSource, MapGeoJSONFeature } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { buildStyle, COLORS, OFFROAD_LAYER_IDS, BARRIER_LAYER_IDS, FORD_LAYER_IDS, POI_LAYER_IDS, type Flavor } from '../mapstyle';
+import { buildStyle, combinedFilter, COLORS, OFFROAD_LAYER_IDS, BARRIER_LAYER_IDS, FORD_LAYER_IDS, POI_LAYER_IDS, type Activity, type Flavor } from '../mapstyle';
+import { highlight, measure, navTarget, position } from '../uistate';
 import { subscribe, tracks, waypoints } from '../store';
 import { recorder } from '../recorder';
 import { listRegions, onPacksChanged } from '../offline';
@@ -20,6 +21,7 @@ export interface Overlays {
 }
 
 export let mapInstance: MlMap | null = null;
+export let geolocateControl: maplibregl.GeolocateControl | null = null;
 
 const VIEW_KEY = 'mapView';
 const EMPTY_FC: FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -108,7 +110,58 @@ function addUserLayers(map: MlMap) {
     },
     paint: { 'text-color': '#1e3a8a', 'text-halo-color': '#fff', 'text-halo-width': 1.6 },
   });
+  map.addSource('highlight', { type: 'geojson', data: EMPTY_FC });
+  map.addSource('measure', { type: 'geojson', data: measureFC() });
+  map.addSource('nav-line', { type: 'geojson', data: navFC() });
+  map.addLayer({
+    id: 'highlight', type: 'line', source: 'highlight',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#facc15', 'line-width': 10, 'line-opacity': 0.55 },
+  }, map.getLayer('orm-offroad-casing') ? 'orm-offroad-casing' : undefined);
+  map.addLayer({
+    id: 'nav-line', type: 'line', source: 'nav-line',
+    paint: { 'line-color': '#2563eb', 'line-width': 2.5, 'line-dasharray': [2, 2] },
+  });
+  map.addLayer({
+    id: 'measure-line', type: 'line', source: 'measure', filter: ['==', ['geometry-type'], 'LineString'],
+    paint: { 'line-color': '#111', 'line-width': 3, 'line-dasharray': [1.5, 1] },
+  });
+  map.addLayer({
+    id: 'measure-pts', type: 'circle', source: 'measure', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#111', 'circle-stroke-width': 2 },
+  });
+  setHighlight(map);
   regionsFC().then((fc) => setData(map, 'offline-regions', fc));
+}
+
+function measureFC(): FeatureCollection {
+  const pts = measure.get().points;
+  return {
+    type: 'FeatureCollection',
+    features: [
+      ...pts.map((c) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: c } })),
+      ...(pts.length > 1 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: pts } }] : []),
+    ],
+  };
+}
+
+function navFC(): FeatureCollection {
+  const t = navTarget.get();
+  const p = position.get();
+  if (!t || !p) return EMPTY_FC;
+  return {
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[p.coords.longitude, p.coords.latitude], [t.lon, t.lat]] } }],
+  };
+}
+
+function setHighlight(map: MlMap) {
+  const h = highlight.get();
+  setData(map, 'highlight', h ? { type: 'FeatureCollection', features: [h] } : EMPTY_FC);
+}
+
+function applyActivity(map: MlMap, a: Activity) {
+  for (const id of OFFROAD_LAYER_IDS) if (map.getLayer(id)) map.setFilter(id, combinedFilter(id, a));
 }
 
 function applyOverlays(map: MlMap, o: Overlays) {
@@ -145,6 +198,7 @@ function featurePopupHtml(f: MapGeoJSONFeature) {
 
 export function MapView(props: {
   flavor: Flavor;
+  activity: Activity;
   overlays: Overlays;
   onLongPress: (lngLat: { lng: number; lat: number }) => void;
   onWaypointClick: (id: string) => void;
@@ -157,7 +211,7 @@ export function MapView(props: {
     const saved = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
     const map = new maplibregl.Map({
       container: el.current!,
-      style: buildStyle(props.flavor),
+      style: buildStyle(props.flavor, props.activity),
       center: saved?.center || [19.5, 47.2],
       zoom: saved?.zoom ?? 6.5,
       attributionControl: { compact: true },
@@ -166,14 +220,18 @@ export function MapView(props: {
     mapInstance = map;
     (window as any).ormMap = map;
 
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-    map.addControl(new maplibregl.GeolocateControl({
+    // compass only (zoom with fingers); the locate button is our own big button, driving this control
+    map.addControl(new maplibregl.NavigationControl({ showZoom: false, visualizePitch: true }), 'top-right');
+    const geo = new maplibregl.GeolocateControl({
       positionOptions: { enableHighAccuracy: true },
       trackUserLocation: true,
       showUserLocation: true,
       showAccuracyCircle: true,
-    }), 'top-right');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    });
+    map.addControl(geo, 'top-right');
+    geolocateControl = geo;
+    geo.on('geolocate', (p) => position.set(p as unknown as GeolocationPosition));
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-left');
 
     map.on('style.load', () => {
       addUserLayers(map);
@@ -185,6 +243,8 @@ export function MapView(props: {
 
     // clicks: own waypoints first, then offroad features
     map.on('click', (e) => {
+      const ms = measure.get();
+      if (ms.active) { measure.set({ ...ms, points: [...ms.points, [e.lngLat.lng, e.lngLat.lat]] }); return; }
       const wp = map.queryRenderedFeatures(e.point, { layers: ['user-waypoints'].filter((l) => map.getLayer(l)) });
       if (wp.length) { propsRef.current.onWaypointClick(String(wp[0].properties.id)); return; }
       const box: [[number, number], [number, number]] = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]];
@@ -226,7 +286,16 @@ export function MapView(props: {
       for (const id of ['protomaps', 'offroad']) (map.getSource(id) as any)?.reload?.();
     });
 
+    const unsubTools = [
+      measure.subscribe(() => setData(map, 'measure', measureFC())),
+      navTarget.subscribe(() => setData(map, 'nav-line', navFC())),
+      position.subscribe(() => setData(map, 'nav-line', navFC())),
+      highlight.subscribe(() => setHighlight(map)),
+      recorder.subscribe(() => { if (recorder.last) position.set(recorder.last); }),
+    ];
+
     return () => {
+      unsubTools.forEach((u) => u());
       unsubStore(); unsubRec(); unsubPacks();
       map.remove();
       mapInstance = null;
@@ -236,8 +305,12 @@ export function MapView(props: {
   const firstFlavor = useRef(true);
   useEffect(() => {
     if (firstFlavor.current) { firstFlavor.current = false; return; }
-    mapInstance?.setStyle(buildStyle(props.flavor), { diff: false });
+    mapInstance?.setStyle(buildStyle(props.flavor, propsRef.current.activity), { diff: false });
   }, [props.flavor]);
+
+  useEffect(() => {
+    if (mapInstance?.isStyleLoaded()) applyActivity(mapInstance, props.activity);
+  }, [props.activity]);
 
   useEffect(() => {
     if (mapInstance?.isStyleLoaded()) applyOverlays(mapInstance, props.overlays);

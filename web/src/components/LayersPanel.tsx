@@ -14,9 +14,9 @@ export function LayersPanel(props: {
     <Sheet title={t('layersTitle')} onClose={props.onClose}>
       <h3>{t('baseStyle')}</h3>
       <div class="segmented">
-        {(['light', 'dark', 'grayscale'] as Flavor[]).map((f) => (
+        {(['terrain', 'light', 'dark', 'grayscale'] as Flavor[]).map((f) => (
           <button class={props.flavor === f ? 'active' : ''} onClick={() => props.setFlavor(f)}>
-            {f === 'light' ? t('styleLight') : f === 'dark' ? t('styleDark') : t('styleGrayscale')}
+            {f === 'terrain' ? t('styleTerrain') : f === 'light' ? t('styleLight') : f === 'dark' ? t('styleDark') : t('styleGrayscale')}
           </button>
         ))}
       </div>

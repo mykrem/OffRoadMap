@@ -1,0 +1,38 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { Feature } from 'geojson';
+
+/** Small observable store for map tools shared between the map and the panels. */
+function createStore<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(v: T) { value = v; for (const l of listeners) l(); },
+    subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+  };
+}
+
+export function useStoreValue<T>(s: { get: () => T; subscribe: (fn: () => void) => () => void }) {
+  const [v, setV] = useState(s.get());
+  useEffect(() => s.subscribe(() => setV(s.get())), []);
+  return v;
+}
+
+/** Last known GPS position (from the locate button or the recorder). */
+export const position = createStore<GeolocationPosition | null>(null);
+
+/** Distance measuring tool. */
+export const measure = createStore<{ active: boolean; points: [number, number][] }>({ active: false, points: [] });
+
+/** Waypoint / place to navigate to (straight-line bearing and distance). */
+export const navTarget = createStore<{ name: string; lon: number; lat: number } | null>(null);
+
+/** Feature highlighted from the Discover list. */
+export const highlight = createStore<Feature | null>(null);
+
+export function bearing(from: [number, number], to: [number, number]) {
+  const r = Math.PI / 180;
+  const y = Math.sin((to[0] - from[0]) * r) * Math.cos(to[1] * r);
+  const x = Math.cos(from[1] * r) * Math.sin(to[1] * r) - Math.sin(from[1] * r) * Math.cos(to[1] * r) * Math.cos((to[0] - from[0]) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
