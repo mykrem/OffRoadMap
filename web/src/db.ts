@@ -1,0 +1,98 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+
+export type Coord = [lon: number, lat: number, ele: number | null, time: number | null];
+
+export interface TrackData {
+  name: string;
+  createdAt: number;
+  coords: Coord[];
+  color?: string;
+  visible?: boolean;
+  source?: 'recorded' | 'imported';
+}
+
+export interface WaypointData {
+  name: string;
+  note?: string;
+  lon: number;
+  lat: number;
+  ele?: number | null;
+  createdAt: number;
+  color?: string;
+  photos?: string[];
+}
+
+export type Item =
+  | { id: string; kind: 'track'; data: TrackData; updatedAt: number; deleted: boolean; dirty: 0 | 1 }
+  | { id: string; kind: 'waypoint'; data: WaypointData; updatedAt: number; deleted: boolean; dirty: 0 | 1 };
+
+export interface OfflineRegion {
+  id: string;
+  name: string;
+  bbox: [number, number, number, number];
+  maxzoom: number;
+  size: number;
+  createdAt: number;
+  packIds: string[];
+}
+
+export interface Pack {
+  id: string;
+  regionId: string;
+  layer: string;
+  bounds: [number, number, number, number];
+  maxzoom: number;
+  blob: Blob;
+}
+
+export interface Photo {
+  id: string;
+  blob: Blob;
+  uploaded: 0 | 1;
+}
+
+interface Schema extends DBSchema {
+  items: { key: string; value: Item };
+  regions: { key: string; value: OfflineRegion };
+  packs: { key: string; value: Pack; indexes: { regionId: string } };
+  photos: { key: string; value: Photo };
+  meta: { key: string; value: unknown };
+}
+
+let dbp: Promise<IDBPDatabase<Schema>> | null = null;
+
+export function idb() {
+  if (!dbp) {
+    dbp = openDB<Schema>('offroadmap', 1, {
+      upgrade(db) {
+        db.createObjectStore('items', { keyPath: 'id' });
+        db.createObjectStore('regions', { keyPath: 'id' });
+        const packs = db.createObjectStore('packs', { keyPath: 'id' });
+        packs.createIndex('regionId', 'regionId');
+        db.createObjectStore('photos', { keyPath: 'id' });
+        db.createObjectStore('meta');
+      },
+    });
+  }
+  return dbp;
+}
+
+export async function getMeta<T>(key: string, fallback: T): Promise<T> {
+  const v = await (await idb()).get('meta', key);
+  return v === undefined ? fallback : (v as T);
+}
+
+export async function setMeta(key: string, value: unknown) {
+  await (await idb()).put('meta', value, key);
+}
+
+/** Wipe user data (on logout / user switch). Offline map regions are kept. */
+export async function clearUserData() {
+  const db = await idb();
+  await db.clear('items');
+  await db.clear('photos');
+  await db.delete('meta', 'syncRev');
+  await db.delete('meta', 'recording');
+}
+
+export const uuid = (): string => crypto.randomUUID();

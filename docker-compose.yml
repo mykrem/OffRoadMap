@@ -1,0 +1,21 @@
+services:
+  offroadmap:
+    image: ghcr.io/mykrem/offroadmap:latest
+    # build: .            # uncomment to build locally instead of pulling the image
+    container_name: offroadmap
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # The public HTTPS address served by your Cloudflare Tunnel.
+      # Passkeys are bound to this domain – do not change it later.
+      PUBLIC_URL: "https://terkep.example.com"
+      TZ: "Europe/Budapest"
+      # Heap for building the offroad layer (Planetiler). Pi with 4 GB: 1536m, 8 GB: 3g
+      JAVA_XMX: "1536m"
+      # Regions added automatically on first start (Geofabrik ids), e.g. "hungary,slovakia"
+      DEFAULT_REGIONS: ""
+      # Anyone reaching the site may register (otherwise invite links only)
+      OPEN_REGISTRATION: "false"
+    volumes:
+      - ./data:/data

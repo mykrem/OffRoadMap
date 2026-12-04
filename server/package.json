@@ -1,0 +1,19 @@
+{
+  "name": "offroadmap-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/static": "^11.0.0",
+    "@simplewebauthn/server": "^14.1.0",
+    "fastify": "^5.12.8",
+    "pmtiles": "^4.5.0"
+  }
+}
