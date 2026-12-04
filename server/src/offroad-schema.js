@@ -16,7 +16,13 @@ const UNPAVED = [
 const ROAD_ATTRS = [
   'highway', 'tracktype', 'surface', 'smoothness', 'access', 'vehicle', 'motor_vehicle', 'motorcar',
   '4wd_only', 'name', 'ref', 'seasonal', 'width', 'maxweight', 'ford', 'bridge', 'tunnel', 'incline',
+  'motorcycle', 'atv', 'ohv', 'trail_visibility', 'winter_road', 'est_width',
+  'access:conditional', 'vehicle:conditional', 'motor_vehicle:conditional', 'motorcar:conditional',
 ].map((key) => ({ key }));
+
+const MOTOR_OK = ['yes', 'permissive', 'designated'];
+const AREA_ATTRS = ['name', 'access', 'protect_class', 'protection_title', 'designation', 'operator', 'military', 'landuse', 'leisure', 'boundary', 'ref']
+  .map((key) => ({ key }));
 
 export function offroadSchema(regions) {
   const sources = {};
@@ -51,13 +57,49 @@ export function offroadSchema(regions) {
                 {
                   __all__: [
                     { highway: ['path', 'bridleway', 'byway'] },
-                    { __any__: [{ motor_vehicle: ['yes', 'permissive', 'designated'] }, { motorcar: ['yes', 'permissive', 'designated'] }] },
+                    {
+                      __any__: [
+                        { motor_vehicle: MOTOR_OK }, { motorcar: MOTOR_OK }, { motorcycle: MOTOR_OK }, { atv: MOTOR_OK }, { ohv: MOTOR_OK },
+                      ],
+                    },
                   ],
                 },
               ],
             },
             exclude_when: { area: ['yes'] },
             attributes: ROAD_ATTRS,
+          },
+        ],
+      },
+      {
+        // area boundaries: protected areas, national parks, military and private land
+        id: 'areas',
+        features: [
+          {
+            source,
+            geometry: 'polygon',
+            min_zoom: 7,
+            include_when: { boundary: ['national_park', 'protected_area'], leisure: ['nature_reserve'] },
+            attributes: [{ key: 'kind', value: 'protected' }, ...AREA_ATTRS],
+          },
+          {
+            source,
+            geometry: 'polygon',
+            min_zoom: 8,
+            include_when: { __any__: [{ landuse: ['military'] }, { military: ['danger_area', 'range', 'training_area', 'base'] }] },
+            attributes: [{ key: 'kind', value: 'military' }, ...AREA_ATTRS],
+          },
+          {
+            source,
+            geometry: 'polygon',
+            min_zoom: 10,
+            include_when: {
+              __all__: [
+                { access: ['private', 'no'] },
+                { __any__: [{ landuse: ['forest', 'farmyard', 'farmland', 'meadow', 'industrial', 'quarry', 'orchard', 'vineyard'] }, { leisure: ['park', 'garden'] }] },
+              ],
+            },
+            attributes: [{ key: 'kind', value: 'private' }, ...AREA_ATTRS],
           },
         ],
       },

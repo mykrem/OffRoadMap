@@ -6,6 +6,7 @@
 ARG NODE_VERSION=24
 ARG PMTILES_VERSION=1.31.2
 ARG PLANETILER_VERSION=0.11.1
+ARG BROUTER_VERSION=1.7.10
 
 # ---------------------------------------------------------------- web (PWA)
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS web
@@ -26,7 +27,8 @@ FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS tools
 ARG TARGETARCH
 ARG PMTILES_VERSION
 ARG PLANETILER_VERSION
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git && rm -rf /var/lib/apt/lists/*
+ARG BROUTER_VERSION
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git unzip && rm -rf /var/lib/apt/lists/*
 # go-pmtiles CLI for the target architecture
 RUN case "$TARGETARCH" in \
       amd64) PA=x86_64 ;; \
@@ -40,6 +42,12 @@ RUN case "$TARGETARCH" in \
 RUN mkdir -p /out/planetiler \
  && curl -fsSL -o /out/planetiler/planetiler.jar \
     "https://github.com/onthegomap/planetiler/releases/download/v${PLANETILER_VERSION}/planetiler.jar"
+# BRouter (Java) for the route planner, with its lookup table and profiles
+RUN curl -fsSL -o /tmp/brouter.zip "https://github.com/abrensch/brouter/releases/download/v${BROUTER_VERSION}/brouter-${BROUTER_VERSION}.zip" \
+ && mkdir -p /tmp/brouter /out/brouter && unzip -q /tmp/brouter.zip -d /tmp/brouter \
+ && cp "$(find /tmp/brouter -name 'brouter-*-all.jar' | head -n1)" /out/brouter/brouter.jar \
+ && cp -r "$(find /tmp/brouter -type d -name profiles2 | head -n1)" /out/brouter/profiles2 \
+ && test -f /out/brouter/profiles2/lookups.dat
 # Fonts + sprites for the Protomaps basemap style (self-hosted so the app works offline)
 RUN git clone --depth 1 --filter=blob:none --sparse https://github.com/protomaps/basemaps-assets /tmp/ba \
  && cd /tmp/ba \
@@ -58,11 +66,15 @@ ENV NODE_ENV=production \
     PATH=/opt/java/openjdk/bin:$PATH \
     WEB_DIR=/app/web \
     MAP_ASSETS_DIR=/app/assets \
-    PLANETILER_JAR=/opt/planetiler/planetiler.jar
+    PLANETILER_JAR=/opt/planetiler/planetiler.jar \
+    BROUTER_JAR=/opt/brouter/brouter.jar \
+    BROUTER_PROFILES=/opt/brouter/profiles2
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini && rm -rf /var/lib/apt/lists/*
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
 COPY --from=tools /out/bin/pmtiles /usr/local/bin/pmtiles
 COPY --from=tools /out/planetiler /opt/planetiler
+COPY --from=tools /out/brouter /opt/brouter
+COPY server/brouter/*.brf /opt/brouter/profiles2/
 COPY --from=tools /out/assets /app/assets
 COPY --from=server-deps /app/server/node_modules /app/server/node_modules
 COPY server/ /app/server/

@@ -25,7 +25,7 @@ class NodeFileSource {
 }
 
 /** layer -> [{ id, file, mtime, pm, header }] */
-const layers = { basemap: [], offroad: [] };
+const layers = { basemap: [], offroad: [], terrain: [] };
 let version = Date.now();
 
 async function openArchive(id, file, previous) {
@@ -39,12 +39,14 @@ async function openArchive(id, file, previous) {
 }
 
 export async function reloadTiles(log = console) {
-  const next = { basemap: [], offroad: [] };
-  const files = fs.readdirSync(paths.basemapDir).filter((f) => f.endsWith('.pmtiles')).sort();
-  for (const f of files) {
-    try {
-      next.basemap.push(await openArchive(f.replace(/\.pmtiles$/, ''), path.join(paths.basemapDir, f), layers.basemap));
-    } catch (err) { log.error?.(`cannot open ${f}: ${err.message}`); }
+  const next = { basemap: [], offroad: [], terrain: [] };
+  for (const [layer, dir] of [['basemap', paths.basemapDir], ['terrain', paths.terrainDir]]) {
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.pmtiles')).sort();
+    for (const f of files) {
+      try {
+        next[layer].push(await openArchive(f.replace(/\.pmtiles$/, ''), path.join(dir, f), layers[layer]));
+      } catch (err) { log.error?.(`cannot open ${f}: ${err.message}`); }
+    }
   }
   if (fs.existsSync(paths.offroadFile)) {
     try { next.offroad.push(await openArchive('offroad', paths.offroadFile, layers.offroad)); }
@@ -64,6 +66,7 @@ function tileBounds(z, x, y) {
   return [lon(x), lat(y + 1), lon(x + 1), lat(y)];
 }
 
+const IMAGE_TYPES = { 2: 'image/png', 3: 'image/jpeg', 4: 'image/webp', 5: 'image/avif' };
 const intersects = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 const headerBounds = (h) => [h.minLon, h.minLat, h.maxLon, h.maxLat];
 
@@ -71,7 +74,10 @@ export function tilesInfo() {
   const describe = (e) => ({
     id: e.id, size: e.size, bounds: headerBounds(e.header), minzoom: e.header.minZoom, maxzoom: e.header.maxZoom,
   });
-  return { version, maxzoom: config.maxZoom, basemap: layers.basemap.map(describe), offroad: layers.offroad.map(describe) };
+  return {
+    version, maxzoom: config.maxZoom,
+    basemap: layers.basemap.map(describe), offroad: layers.offroad.map(describe), terrain: layers.terrain.map(describe),
+  };
 }
 
 // ---- pmtiles CLI (extracts) ----
@@ -129,11 +135,13 @@ export function tileRoutes(app) {
       if (z < e.header.minZoom || z > e.header.maxZoom || !intersects(tb, headerBounds(e.header))) continue;
       const res = await e.pm.getZxy(z, x, y);
       if (res?.data?.byteLength) {
+        reply.header('cache-control', 'private, max-age=86400');
+        const raw = Buffer.from(res.data);
+        const image = IMAGE_TYPES[e.header.tileType];
+        if (image) return reply.header('content-type', image).send(raw);
         // pmtiles has already decompressed the tile; re-gzip for the network if the client accepts it
         reply.header('content-type', 'application/vnd.mapbox-vector-tile');
-        reply.header('cache-control', 'private, max-age=86400');
         reply.header('vary', 'accept-encoding');
-        const raw = Buffer.from(res.data);
         if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
           reply.header('content-encoding', 'gzip');
           return reply.send(zlib.gzipSync(raw, { level: 4 }));
@@ -149,7 +157,11 @@ export function tileRoutes(app) {
     const regions = getSetting('regions', []);
     return regions.map((r) => {
       const e = layers.basemap.find((b) => b.id === r.id);
-      return { id: r.id, name: r.name, bbox: r.bbox, basemapSize: e?.size ?? 0, ready: !!e, updatedAt: r.basemap?.updatedAt ?? null };
+      const tr = layers.terrain.find((b) => b.id === r.id);
+      return {
+        id: r.id, name: r.name, bbox: r.bbox, basemapSize: e?.size ?? 0, terrainSize: tr?.size ?? 0,
+        ready: !!e, updatedAt: r.basemap?.updatedAt ?? null,
+      };
     }).filter((r) => r.ready);
   });
 
@@ -174,16 +186,19 @@ export function tileRoutes(app) {
       if (area > 40) return reply.code(400).send({ error: 'area_too_large' });
     }
 
+    const withTerrain = req.body?.terrain !== false;
     const packs = [];
     for (const [layer, entries] of Object.entries(layers)) {
+      if (layer === 'terrain' && !withTerrain) continue;
       for (const e of entries) {
-        if (regionId && layer === 'basemap' && e.id !== regionId) continue; // only the country itself
+        if (regionId && layer !== 'offroad' && e.id !== regionId) continue; // only the country itself
         const hb = headerBounds(e.header);
         if (!intersects(bbox, hb)) continue;
         const clip = [Math.max(bbox[0], hb[0]), Math.max(bbox[1], hb[1]), Math.min(bbox[2], hb[2]), Math.min(bbox[3], hb[3])];
         const z = Math.min(maxzoom, e.header.maxZoom);
-        if (regionId && layer === 'basemap' && z >= e.header.maxZoom) {
-          packs.push({ id: `full-${e.id}`, layer, source: e.id, bounds: hb, maxzoom: e.header.maxZoom, size: e.size });
+        if (regionId && layer !== 'offroad' && z >= e.header.maxZoom) {
+          const id = layer === 'basemap' ? `full-${e.id}` : `fullterrain-${e.id}`;
+          packs.push({ id, layer, source: e.id, bounds: hb, maxzoom: e.header.maxZoom, size: e.size });
           continue;
         }
         const id = crypto.createHash('sha1').update(JSON.stringify([layer, e.file, e.mtime, clip, z])).digest('hex');
@@ -211,6 +226,7 @@ export function tileRoutes(app) {
     let file;
     if (/^[a-f0-9]{40}$/.test(id)) file = path.join(paths.extractDir, `${id}.pmtiles`);
     else if (/^full-[a-z0-9-]+$/.test(id)) file = layers.basemap.find((b) => b.id === id.slice(5))?.file;
+    else if (/^fullterrain-[a-z0-9-]+$/.test(id)) file = layers.terrain.find((b) => b.id === id.slice(12))?.file;
     if (!file || !fs.existsSync(file)) return reply.code(404).send({ error: 'expired' });
     const size = fs.statSync(file).size;
     reply.header('content-type', 'application/octet-stream');

@@ -5,6 +5,7 @@ import { measure, useStoreValue } from '../uistate';
 import { syncNow } from '../store';
 import { mapInstance } from './MapView';
 import { Sheet } from './ui';
+import { IconCar, IconGroup, IconLayers, IconRoute, IconWeather } from './icons';
 
 export function measureTotal(points: [number, number][]) {
   let d = 0;
@@ -12,7 +13,9 @@ export function measureTotal(points: [number, number][]) {
   return d;
 }
 
-export function ToolsPanel(props: { onClose: () => void; onLayers: () => void }) {
+export function ToolsPanel(props: {
+  onClose: () => void; onLayers: () => void; onRoute: () => void; onGroups: () => void; onWeather: () => void; onCar: () => void;
+}) {
   const ms = useStoreValue(measure);
   const [center, setCenter] = useState(mapInstance?.getCenter());
   const [coord, setCoord] = useState('');
@@ -29,42 +32,53 @@ export function ToolsPanel(props: { onClose: () => void; onLayers: () => void })
     if (m) mapInstance?.flyTo({ center: [+m[2], +m[1]], zoom: Math.max(mapInstance.getZoom(), 14) });
   };
 
+  const Row = (p: { icon: () => preact.JSX.Element; color: string; label: string; hint: string; onClick: () => void }) => (
+    <li onClick={p.onClick} style={{ cursor: 'pointer' }}>
+      <span class="cat-icon" style={{ background: p.color }}><p.icon /></span>
+      <div class="grow"><b>{p.label}</b><div class="muted small">{p.hint}</div></div>
+      <span class="muted">›</span>
+    </li>
+  );
+
   return (
     <Sheet title={t('navTools')} onClose={props.onClose}>
-      <section>
-        <h3>📏 {t('measureTool')}</h3>
+      <ul class="list tools">
+        <Row icon={IconRoute} color="#5e5ce6" label={t('plannerTitle')} hint={t('plannerShort')} onClick={props.onRoute} />
+        <Row icon={IconGroup} color="#34c759" label={t('groupsTitle')} hint={t('groupsShort')} onClick={props.onGroups} />
+        <Row icon={IconWeather} color="#0a84ff" label={t('weatherTitle')} hint={t('weatherShort')} onClick={props.onWeather} />
+        <Row icon={IconCar} color="#ff9f0a" label={t('carMode')} hint={t('carModeShort')} onClick={props.onCar} />
+        <Row icon={IconLayers} color="#8e8e93" label={t('layersLegend')} hint={t('layersShort')} onClick={props.onLayers} />
+      </ul>
+
+      <h3>{t('measureTool')}</h3>
+      <div class="group" style={{ padding: '10px 14px' }}>
         {!ms.active ? (
           <button class="btn primary" onClick={() => { measure.set({ active: true, points: [] }); props.onClose(); }}>{t('start')}</button>
         ) : (
           <>
-            <p><b class="big-num">{fmtDistance(measureTotal(ms.points))}</b> <span class="muted">({ms.points.length} pt)</span></p>
+            <p style={{ margin: '0 0 8px' }}><b class="big-num">{fmtDistance(measureTotal(ms.points))}</b> <span class="muted">({ms.points.length} pt)</span></p>
             <div class="row">
-              <button class="btn" onClick={() => measure.set({ ...ms, points: ms.points.slice(0, -1) })}>↶ {t('undo')}</button>
+              <button class="btn" onClick={() => measure.set({ ...ms, points: ms.points.slice(0, -1) })}>{t('undo')}</button>
               <button class="btn danger" onClick={() => measure.set({ active: false, points: [] })}>{t('stop')}</button>
             </div>
           </>
         )}
-        <p class="muted small">{t('measureHint')}</p>
-      </section>
-      <section>
-        <h3>⌖ {t('gotoCoord')}</h3>
-        <div class="form-row">
-          <input placeholder="47.4979, 19.0402" value={coord} inputMode="decimal" onInput={(e) => setCoord((e.target as HTMLInputElement).value)} />
-          <button class="btn primary" onClick={go}>{t('go')}</button>
-        </div>
-        {center && (
-          <p class="muted small">{t('mapCenter')}: {fmtCoord(center.lat, center.lng)}
-            {' '}<button class="btn small" onClick={() => navigator.clipboard?.writeText(fmtCoord(center.lat, center.lng))}>{t('copy')}</button>
-          </p>
-        )}
-      </section>
-      <section>
-        <div class="row wrap">
-          <button class="btn" onClick={props.onLayers}>🗺 {t('layersLegend')}</button>
-          <button class="btn" onClick={() => syncNow()}>⟳ {t('syncNow')}</button>
-          <button class="btn" onClick={() => mapInstance?.easeTo({ pitch: mapInstance.getPitch() > 5 ? 0 : 55 })}>2D / 3D</button>
-        </div>
-      </section>
+        <p class="muted small" style={{ marginBottom: 0 }}>{t('measureHint')}</p>
+      </div>
+
+      <h3>{t('gotoCoord')}</h3>
+      <div class="form-row">
+        <input placeholder="47.4979, 19.0402" value={coord} inputMode="decimal" onInput={(e) => setCoord((e.target as HTMLInputElement).value)} />
+        <button class="btn primary" onClick={go}>{t('go')}</button>
+      </div>
+      {center && (
+        <p class="muted small">{t('mapCenter')}: {fmtCoord(center.lat, center.lng)}
+          {' '}<button class="btn small" onClick={() => navigator.clipboard?.writeText(fmtCoord(center.lat, center.lng))}>{t('copy')}</button>
+        </p>
+      )}
+      <div class="row wrap">
+        <button class="btn" onClick={() => syncNow()}>{t('syncNow')}</button>
+      </div>
     </Sheet>
   );
 }
@@ -75,7 +89,7 @@ export function MeasureHud() {
   if (!ms.active) return null;
   return (
     <div class="hud measure">
-      📏 <b>{fmtDistance(measureTotal(ms.points))}</b>
+      <b>{fmtDistance(measureTotal(ms.points))}</b>
       <button onClick={() => measure.set({ ...ms, points: ms.points.slice(0, -1) })}>↶</button>
       <button onClick={() => measure.set({ active: false, points: [] })}>✕</button>
     </div>

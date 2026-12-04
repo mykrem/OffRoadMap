@@ -8,6 +8,22 @@ import type { WaypointData } from '../db';
 import { mapInstance } from './MapView';
 import { startNavigation } from './GoTrackPanel';
 import { MaybeSheet } from './ui';
+import { WP_CATS, catById } from '../wpcats';
+
+const CAT_KEYS: Record<string, 'catCamp' | 'catParking' | 'catObstacle' | 'catPoi' | 'catWater' | 'catFuel' | 'catView' | 'catOther'> = {
+  camp: 'catCamp', parking: 'catParking', obstacle: 'catObstacle', poi: 'catPoi', water: 'catWater', fuel: 'catFuel', view: 'catView', other: 'catOther',
+};
+export const catLabel = (id?: string) => t(CAT_KEYS[catById(id).id]);
+
+export function CatIcon(props: { cat?: string; color?: string; size?: number }) {
+  const c = catById(props.cat);
+  const s = props.size ?? 30;
+  return (
+    <span class="cat-icon" style={{ background: props.cat ? c.color : (props.color || c.color), width: s, height: s }}>
+      <svg width={s * 0.62} height={s * 0.62} viewBox="0 0 24 24"><path d={c.path} fill="#fff" fill-rule="evenodd" /></svg>
+    </span>
+  );
+}
 
 export async function createWaypointAt(lon: number, lat: number, ele: number | null = null) {
   const n = new Date();
@@ -27,7 +43,7 @@ function Photo(props: { id: string }) {
   return url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} class="thumb" alt="" /></a> : null;
 }
 
-export function WaypointEditor(props: { id: string; onClose: () => void; embedded?: boolean }) {
+export function WaypointEditor(props: { id: string; onClose: () => void; embedded?: boolean; onRouteTo?: (lon: number, lat: number) => void }) {
   const { waypoints } = useStore();
   const wp = waypoints.find((w) => w.id === props.id);
   const [draft, setDraft] = useState<WaypointData | null>(wp?.data ?? null);
@@ -49,15 +65,25 @@ export function WaypointEditor(props: { id: string; onClose: () => void; embedde
         <textarea rows={3} value={draft.note || ''} onInput={(e) => setDraft({ ...draft, note: (e.target as HTMLTextAreaElement).value })}
           onBlur={() => save(draft)} />
       </label>
+      <label>{t('category')}</label>
+      <div class="chips">
+        {WP_CATS.map((c) => (
+          <button class={`chip ${(draft.cat || 'other') === c.id ? 'active' : ''}`} onClick={() => save({ ...draft, cat: c.id })}>
+            <CatIcon cat={c.id} size={20} />{catLabel(c.id)}
+          </button>
+        ))}
+      </div>
       <div class="row wrap">
-        <input type="color" class="swatch" value={draft.color || '#2563eb'} onChange={(e) => save({ ...draft, color: (e.target as HTMLInputElement).value })} />
-        <span class="muted">{t('coordinates')}: {fmtCoord(draft.lat, draft.lon)}{draft.ele != null && ` · ${Math.round(draft.ele)} m`}</span>
+        {(!draft.cat || draft.cat === 'other') && (
+          <input type="color" class="swatch" value={draft.color || '#007aff'} onChange={(e) => save({ ...draft, cat: undefined, color: (e.target as HTMLInputElement).value })} />
+        )}
+        <span class="muted small">{t('coordinates')}: {fmtCoord(draft.lat, draft.lon)}{draft.ele != null && ` · ${Math.round(draft.ele)} m`}</span>
       </div>
       <div class="photos">
         {(draft.photos || []).map((id) => <Photo key={id} id={id} />)}
       </div>
       <div class="row wrap">
-        <button class="btn" onClick={() => fileRef.current?.click()}>📷 {t('addPhoto')}</button>
+        <button class="btn" onClick={() => fileRef.current?.click()}>{t('addPhoto')}</button>
         <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => {
           const f = (e.target as HTMLInputElement).files?.[0];
           if (!f) return;
@@ -65,10 +91,11 @@ export function WaypointEditor(props: { id: string; onClose: () => void; embedde
           await save({ ...draft, photos: [...(draft.photos || []), id] });
         }} />
         <button class="btn" onClick={() => mapInstance?.flyTo({ center: [draft.lon, draft.lat], zoom: Math.max(mapInstance.getZoom(), 14) })}>{t('zoomTo')}</button>
-        <button class="btn primary" onClick={() => { startNavigation({ name: draft.name, lon: draft.lon, lat: draft.lat }); props.onClose(); }}>🧭 {t('navigateTo')}</button>
-        <a class="btn" href={navUrl} target="_blank" rel="noreferrer">↗ {t('navigateExternal')}</a>
+        <button class="btn primary" onClick={() => { startNavigation({ name: draft.name, lon: draft.lon, lat: draft.lat }); props.onClose(); }}>{t('navigateTo')}</button>
+        {props.onRouteTo && <button class="btn" onClick={() => props.onRouteTo!(draft.lon, draft.lat)}>{t('routeHere')}</button>}
+        <a class="btn" href={navUrl} target="_blank" rel="noreferrer">{t('navigateExternal')}</a>
         <button class="btn" onClick={() => navigator.clipboard?.writeText(fmtCoord(draft.lat, draft.lon))}>{t('copy')}</button>
-        <button class="btn danger" onClick={async () => { if (confirm(t('confirmDelete'))) { await deleteItem(wp.id); props.onClose(); } }}>🗑 {t('delete')}</button>
+        <button class="btn danger" onClick={async () => { if (confirm(t('confirmDelete'))) { await deleteItem(wp.id); props.onClose(); } }}>{t('delete')}</button>
       </div>
     </MaybeSheet>
   );
@@ -97,20 +124,20 @@ export function WaypointsPanel(props: { onClose: () => void; onOpen: (id: string
   return (
     <MaybeSheet embedded={props.embedded} title={t('waypointsTitle')} onClose={props.onClose}>
       <div class="row wrap">
-        <button class="btn" onClick={addAtCenter}>⌖ {t('addWaypointCenter')}</button>
-        <button class="btn" onClick={addHere}>📍 {t('addWaypointHere')}</button>
+        <button class="btn" onClick={addAtCenter}>{t('addWaypointCenter')}</button>
+        <button class="btn" onClick={addHere}>{t('addWaypointHere')}</button>
         {waypoints.length > 0 && (
-          <button class="btn" onClick={() => downloadText('offroadmap-waypoints.gpx', toGpx([], waypoints.map((w) => w.data)))}>⬇ {t('exportGpx')}</button>
+          <button class="btn" onClick={() => downloadText('offroadmap-waypoints.gpx', toGpx([], waypoints.map((w) => w.data)))}>{t('exportGpx')}</button>
         )}
       </div>
       {!waypoints.length && <p class="muted">{t('noWaypoints')}</p>}
       <ul class="list">
         {waypoints.map((w) => (
           <li key={w.id} onClick={() => { mapInstance?.flyTo({ center: [w.data.lon, w.data.lat], zoom: Math.max(mapInstance.getZoom(), 14) }); props.onOpen(w.id); }}>
-            <i class="dot" style={{ background: w.data.color || '#2563eb' }} />
+            <CatIcon cat={w.data.cat} color={w.data.color} />
             <div class="grow">
               <b>{w.data.name}</b>
-              <div class="muted small">{fmtDate(w.data.createdAt)} · {fmtCoord(w.data.lat, w.data.lon)}{w.data.photos?.length ? ` · 📷${w.data.photos.length}` : ''}</div>
+              <div class="muted small">{catLabel(w.data.cat)} · {fmtDate(w.data.createdAt)} · {fmtCoord(w.data.lat, w.data.lon)}{w.data.photos?.length ? ` · 📷${w.data.photos.length}` : ''}</div>
             </div>
           </li>
         ))}

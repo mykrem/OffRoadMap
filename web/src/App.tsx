@@ -6,7 +6,11 @@ import { lang, t } from './i18n';
 import { loadPacks, setTileVersion } from './offline';
 import { recorder } from './recorder';
 import { loadItems, syncNow } from './store';
-import type { Activity, Flavor } from './mapstyle';
+import type { Activity, MapSettings } from './mapstyle';
+import { refreshGroups } from './share';
+import { carMode, planner, position, useStoreValue } from './uistate';
+import { plannerOptions, recomputePlanner, startPlanner, clearPlanner, addPlannerPoint } from './planner';
+import { offlineMaxZoom } from './offline';
 import { AuthScreen } from './components/AuthScreen';
 import { MapView, geolocateControl, mapInstance, type Overlays } from './components/MapView';
 import { LayersPanel } from './components/LayersPanel';
@@ -18,14 +22,28 @@ import { MenuPanel } from './components/MenuPanel';
 import { DiscoverPanel } from './components/DiscoverPanel';
 import { ToolsPanel, MeasureHud } from './components/ToolsPanel';
 import { GoTrackPanel, NavHud } from './components/GoTrackPanel';
+import { RoutePanel } from './components/RoutePanel';
+import { GroupsPanel } from './components/GroupsPanel';
+import { WeatherPanel } from './components/WeatherPanel';
+import { CarMode } from './components/CarMode';
+import { VEHICLES } from './components/LayersPanel';
 import { Sheet, Tabs } from './components/ui';
 import {
-  IconContent, IconDiscover, IconFilter, IconGo, IconLayers, IconLocate, IconMenu, IconOffline, IconSearch, IconTools, IconWheel,
+  IconContent, IconCube, IconDiscover, IconFilter, IconGo, IconLayers, IconLocate, IconMenu, IconOffline, IconTools, IconWeather,
+  VehicleIcon,
 } from './components/icons';
 
-type Tab = null | 'discover' | 'search' | 'offline' | 'content' | 'tools' | 'go' | 'layers' | 'menu' | 'activity';
+type Tab = null | 'discover' | 'search' | 'offline' | 'content' | 'tools' | 'go' | 'layers' | 'menu' | 'activity'
+  | 'route' | 'groups' | 'weather';
 
-const DEFAULT_OVERLAYS: Overlays = { offroad: true, barriers: true, fords: true, pois: true, tracks: true, waypoints: true, regions: true };
+const DEFAULT_OVERLAYS: Overlays = {
+  offroad: true, barriers: true, fords: true, pois: true, tracks: true, waypoints: true, regions: true,
+  hillshade: true, contours: true, areas: true, natura2000: true, members: true,
+};
+
+const DEFAULT_SETTINGS: MapSettings = { flavor: 'terrain', activity: 'dirt', vehicle: '4x4', colorBy: 'difficulty' };
+
+interface TilesInfo { version: number; basemap: unknown[]; terrain?: { maxzoom: number }[] }
 
 function usePersisted<T>(key: string, initial: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => {
@@ -85,23 +103,40 @@ export function App() {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(null);
   const [editWp, setEditWp] = useState<string | null>(null);
-  const [flavorState, setFlavorState] = usePersisted<{ v: Flavor }>('flavor2', { v: 'terrain' });
-  const [activity, setActivity] = usePersisted<{ v: Activity }>('activity', { v: 'dirt' });
+  const [settings, setSettings] = usePersisted<MapSettings>('mapSettings', DEFAULT_SETTINGS);
   const [overlays, setOverlays] = usePersisted<Overlays>('overlays', DEFAULT_OVERLAYS);
   const [noData, setNoData] = useState(false);
-  const [pitched, setPitched] = useState(false);
+  const [threeD, setThreeD] = useState(false);
+  const [tilesInfo, setTilesInfo] = usePersisted<{ v: TilesInfo | null }>('tilesInfo', { v: null });
+  const [packsTerrain, setPacksTerrain] = useState<number | null>(null);
+  const [joinCode, setJoinCode] = useState<string | null>(null);
+  const [hasNatura, setHasNatura] = useState(true);
+  const car = useStoreValue(carMode);
+  const plan = useStoreValue(planner);
   const online = useOnline();
+
+  const serverTerrainZ = tilesInfo.v?.terrain?.length ? Math.max(...tilesInfo.v.terrain.map((x) => x.maxzoom)) : null;
+  const terrainZ = serverTerrainZ ?? packsTerrain;
+  const terrain = terrainZ ? { maxzoom: terrainZ } : null;
 
   const enter = async (u: User) => {
     setUser(u);
     await startApp(u);
     setPhase('app');
-    api<{ version: number; basemap: unknown[] }>('/api/tiles/info')
-      .then((info) => { setTileVersion(info.version); setNoData(!info.basemap.length); })
+    const c = JSON.parse(localStorage.getItem('mapView') || 'null')?.center;
+    if (c) setPacksTerrain(offlineMaxZoom('terrain', c[0], c[1]));
+    api<TilesInfo>('/api/tiles/info')
+      .then((info) => { setTileVersion(info.version); setNoData(!info.basemap.length); setTilesInfo({ v: info }); })
       .catch(() => {});
+    api<{ natura2000: unknown }>('/api/overlays').then((o) => setHasNatura(!!o.natura2000)).catch(() => {});
+    refreshGroups();
   };
 
+  useEffect(() => { plannerOptions.vehicle = settings.vehicle; if (planner.get().points.length > 1) recomputePlanner(); }, [settings.vehicle]);
+
   useEffect(() => {
+    const join = location.hash.match(/^#\/join\/([A-Za-z0-9]+)/)?.[1] || null;
+    if (join) { setJoinCode(join); history.replaceState(null, '', '/'); }
     const link = location.hash.match(/^#\/link\/([\w-]+)/)?.[1] || null;
     setLinkToken(link);
     api<{ user: User | null; needsSetup: boolean }>('/api/auth/state')
@@ -120,7 +155,9 @@ export function App() {
     return () => window.removeEventListener('orm:unauthorized', onUnauthorized);
   }, []);
 
-  if (phase === 'loading') return <div class="splash">{t('loading')}</div>;
+  useEffect(() => { if (phase === 'app' && joinCode) setTab('groups'); }, [phase, joinCode]);
+
+  if (phase === 'loading') return <div class="splash"><img src="/logo.svg" alt={t('loading')} /></div>;
   if (phase === 'auth') {
     return (
       <AuthScreen
@@ -142,74 +179,117 @@ export function App() {
     { id: 'tools', icon: IconTools, label: t('navTools') },
     { id: 'go', icon: IconGo, label: t('navGo') },
   ];
-  const act = ACTIVITIES.find((a) => a.id === activity.v)!;
-  const flavorLabel = { terrain: t('styleTerrain'), light: t('styleLight'), dark: t('styleDark'), grayscale: t('styleGrayscale') }[flavorState.v];
+  const act = ACTIVITIES.find((a) => a.id === settings.activity) || ACTIVITIES[0];
+  const veh = VEHICLES.find((v) => v.id === settings.vehicle) || VEHICLES[0];
   const sheetOpen = !!tab || !!editWp;
+  const routeTo = (lon: number, lat: number) => {
+    const p = position.get();
+    clearPlanner();
+    startPlanner();
+    setEditWp(null);
+    setTab('route');
+    if (p) addPlannerPoint([p.coords.longitude, p.coords.latitude]).then(() => addPlannerPoint([lon, lat]));
+    else addPlannerPoint([lon, lat]);
+  };
 
   return (
-    <div class="app">
+    <div class={`app ${car ? 'car' : ''}`}>
       <MapView
-        flavor={flavorState.v}
-        activity={activity.v}
+        settings={settings}
         overlays={overlays}
-        onLongPress={async ({ lng, lat }) => { const id = await createWaypointAt(lng, lat); setTab(null); setEditWp(id); }}
+        terrain={terrain}
+        threeD={threeD}
+        onLongPress={async ({ lng, lat }) => {
+          if (planner.get().active) return;
+          const id = await createWaypointAt(lng, lat); setTab(null); setEditWp(id);
+        }}
         onWaypointClick={(id) => { setTab(null); setEditWp(id); }}
       />
 
       {/* top bar */}
-      <header class="topbar">
-        <button class="round-btn" aria-label={t('menuTitle')} onClick={() => open('menu')}><IconMenu /></button>
-        <div class="wordmark">OFFROAD<span>MAP</span></div>
-        <button class="round-btn" aria-label={t('searchPlaceholder')} onClick={() => open('search')}><IconSearch /></button>
-      </header>
+      {!car && (
+        <header class="topbar">
+          <button class="round-btn" aria-label={t('menuTitle')} onClick={() => open('menu')}><IconMenu /></button>
+          <button class="searchbar" onClick={() => open('search')}>
+            <img class="mark" src="/logo.svg" alt="" />
+            <span>{t('searchPlaceholder')}</span>
+          </button>
+          <button class="round-btn" aria-label={t('weatherTitle')} onClick={() => open('weather')}><IconWeather /></button>
+        </header>
+      )}
       <div class="top-left">
-        {!online && <span class="badge offline">● {t('offline')}</span>}
+        {!online && <span class="badge offline">{t('offline')}</span>}
         <RecordHud onOpen={() => setTab('go')} />
         <NavHud hu={lang === 'hu'} />
         <MeasureHud />
+        {plan.active && !car && tab !== 'route' && (
+          <button class="hud" onClick={() => setTab('route')}>{t('plannerTitle')} · {plan.points.length} pt</button>
+        )}
       </div>
       {noData && online && !sheetOpen && user?.isAdmin && <div class="banner" onClick={() => setTab('menu')}>{t('noData')}</div>}
 
       {/* floating controls */}
-      {!sheetOpen && (
+      {!sheetOpen && !car && (
         <>
           <button class="activity-chip" onClick={() => open('activity')}>
-            <span class="act-icon"><IconWheel /></span>
-            <span class="act-text"><small>{t('activity')}</small><b>{t(act.key)}</b></span>
+            <span class="act-icon"><VehicleIcon v={veh.id} size={22} /></span>
+            <span class="act-text"><small>{t(veh.key)}</small><b>{t(act.key)}</b></span>
             <span class="act-filter"><IconFilter /></span>
           </button>
           <div class="fab-col">
-            <button class="fab style-fab" onClick={() => open('layers')}>
-              <IconLayers />
-              <span>{flavorLabel}</span>
-              <small onClick={(e) => {
-                e.stopPropagation();
-                const p = !pitched;
-                setPitched(p);
-                mapInstance?.easeTo({ pitch: p ? 55 : 0 });
-              }}>{pitched ? '3D' : '2D'}</small>
-            </button>
+            <div class="fab-stack">
+              <button aria-label={t('layersTitle')} onClick={() => open('layers')}><IconLayers /></button>
+              <button aria-label="3D" class={threeD ? 'on' : ''} onClick={() => setThreeD(!threeD)}>
+                {terrain ? <IconCube /> : (threeD ? '3D' : '2D')}
+              </button>
+            </div>
             <button class="fab locate-fab" aria-label="GPS" onClick={() => geolocateControl?.trigger()}><IconLocate /></button>
           </div>
         </>
       )}
 
-      {editWp && <WaypointEditor key={editWp} id={editWp} onClose={() => setEditWp(null)} />}
+      <CarMode />
+
+      {editWp && <WaypointEditor key={editWp} id={editWp} onClose={() => setEditWp(null)} onRouteTo={routeTo} />}
       {!editWp && (tab === 'discover' || tab === 'search') && <DiscoverPanel key={tab} focusSearch={tab === 'search'} onClose={close} />}
       {!editWp && tab === 'offline' && <OfflinePanel onClose={close} />}
       {!editWp && tab === 'content' && <MyContent onClose={close} onOpenWp={(id) => setEditWp(id)} />}
-      {!editWp && tab === 'tools' && <ToolsPanel onClose={close} onLayers={() => setTab('layers')} />}
+      {!editWp && tab === 'tools' && (
+        <ToolsPanel
+          onClose={close}
+          onLayers={() => setTab('layers')}
+          onRoute={() => setTab('route')}
+          onGroups={() => setTab('groups')}
+          onWeather={() => setTab('weather')}
+          onCar={() => { setTab(null); carMode.set(true); }}
+        />
+      )}
       {!editWp && tab === 'go' && <GoTrackPanel onClose={close} />}
+      {!editWp && tab === 'route' && <RoutePanel onClose={close} />}
+      {!editWp && tab === 'groups' && user && <GroupsPanel onClose={() => { setJoinCode(null); close(); }} joinCode={joinCode} userId={user.id} />}
+      {!editWp && tab === 'weather' && <WeatherPanel onClose={close} />}
       {!editWp && tab === 'layers' && (
-        <LayersPanel flavor={flavorState.v} setFlavor={(v) => setFlavorState({ v })} overlays={overlays} setOverlays={setOverlays} onClose={close} />
+        <LayersPanel
+          settings={settings} setSettings={setSettings} overlays={overlays} setOverlays={setOverlays}
+          hasTerrain={!!terrain} hasNatura={hasNatura} onClose={close}
+        />
       )}
       {!editWp && tab === 'activity' && (
         <Sheet title={t('activity')} onClose={close}>
+          <h3>{t('vehicle')}</h3>
+          <div class="chips">
+            {VEHICLES.map((v) => (
+              <button class={`chip ${settings.vehicle === v.id ? 'active' : ''}`} onClick={() => setSettings({ ...settings, vehicle: v.id })}>
+                <VehicleIcon v={v.id} size={18} />{t(v.key)}
+              </button>
+            ))}
+          </div>
+          <h3>{t('showRoads')}</h3>
           <ul class="list choice">
             {ACTIVITIES.map((a) => (
-              <li key={a.id} class={activity.v === a.id ? 'selected' : ''} onClick={() => { setActivity({ v: a.id }); close(); }}>
+              <li key={a.id} class={settings.activity === a.id ? 'selected' : ''} onClick={() => { setSettings({ ...settings, activity: a.id }); close(); }}>
                 <div class="grow"><b>{t(a.key)}</b><div class="muted small">{t(a.hint)}</div></div>
-                {activity.v === a.id && <span>✓</span>}
+                {settings.activity === a.id && <span class="check">✓</span>}
               </li>
             ))}
           </ul>
@@ -223,18 +303,20 @@ export function App() {
         }} />
       )}
 
-      <nav class="toolbar">
-        {nav.map((n) => {
-          const Icon = n.icon;
-          const active = tab === n.id || (n.id === 'discover' && tab === 'search');
-          return (
-            <button key={n.id} class={active ? 'active' : ''} onClick={() => open(n.id)}>
-              <span class="ico"><Icon /></span>
-              <span class="lbl">{n.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {!car && (
+        <nav class="toolbar">
+          {nav.map((n) => {
+            const Icon = n.icon;
+            const active = tab === n.id || (n.id === 'discover' && tab === 'search') || (n.id === 'tools' && (tab === 'route' || tab === 'groups' || tab === 'weather'));
+            return (
+              <button key={n.id} class={active ? 'active' : ''} onClick={() => open(n.id)}>
+                <span class="ico"><Icon /></span>
+                <span class="lbl">{n.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

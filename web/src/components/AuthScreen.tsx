@@ -100,7 +100,7 @@ export function AuthScreen(props: {
     <div class="auth">
       <div class="auth-card">
         <div class="logo">
-          <img src="/icons/icon-192.png" alt="" width={72} height={72} />
+          <img src="/logo.svg" alt="" width={96} height={96} />
           <h1>{t('appName')}</h1>
         </div>
         {!supported && <p class="error">{t('passkeyNotSupported')}</p>}

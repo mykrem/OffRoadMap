@@ -7,7 +7,7 @@ import {
 } from '../offline';
 import type { BBox } from '../geo';
 import { mapInstance } from './MapView';
-import { Progress, Sheet, Tabs } from './ui';
+import { Progress, Sheet, Tabs, Toggle } from './ui';
 import { errorText } from '../auth';
 
 type Mode = 'country' | 'area';
@@ -21,6 +21,7 @@ export function OfflinePanel(props: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [maxzoom, setMaxzoom] = useState(13);
   const [countryZoom, setCountryZoom] = useState(14);
+  const [withTerrain, setWithTerrain] = useState(localStorage.getItem('offlineTerrain') !== '0');
   const [preparing, setPreparing] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<{ key: string; name: string; bbox: BBox; zoom: number; serverRegionId?: string; packs: PreparedPack[] } | null>(null);
   const [job, setJob] = useState<Job | null>(null);
@@ -115,6 +116,12 @@ export function OfflinePanel(props: { onClose: () => void }) {
         </div>
       )}
 
+      <div class="group" style={{ margin: '10px 0' }}>
+        <Toggle label={t('includeTerrain')} checked={withTerrain} onChange={(v) => {
+          setWithTerrain(v); setPrepared(null); localStorage.setItem('offlineTerrain', v ? '1' : '0');
+        }} />
+      </div>
+
       {mode === 'country' && (
         <>
           <p class="muted">{t('countryHint')}</p>
@@ -134,12 +141,12 @@ export function OfflinePanel(props: { onClose: () => void }) {
                   <div class="grow">
                     <b>{r.name}</b>
                     <div class="muted small">
-                      {countryZoom >= 14 ? `~${fmtBytes(r.basemapSize)}` : ''}{have ? ` · ✓ ${t('downloaded')}` : ''}
+                      {countryZoom >= 14 ? `~${fmtBytes(r.basemapSize + (withTerrain ? r.terrainSize || 0 : 0))}` : ''}{have ? ` · ✓ ${t('downloaded')}` : ''}
                     </div>
                   </div>
                   <button class="btn small" disabled={busy} onClick={() => mapInstance?.fitBounds(r.bbox, { padding: 20 })}>{t('zoomTo')}</button>
                   <button class="btn small primary" disabled={busy}
-                    onClick={() => prepare(`c-${r.id}`, () => prepareCountry(r.id, countryZoom), { name: r.name, bbox: r.bbox, zoom: countryZoom, serverRegionId: r.id })}>
+                    onClick={() => prepare(`c-${r.id}`, () => prepareCountry(r.id, countryZoom, withTerrain), { name: r.name, bbox: r.bbox, zoom: countryZoom, serverRegionId: r.id })}>
                     {preparing === `c-${r.id}` ? '…' : t('prepare')}
                   </button>
                   {downloadBox(`c-${r.id}`)}
@@ -166,7 +173,7 @@ export function OfflinePanel(props: { onClose: () => void }) {
               const bbox = visibleBbox();
               if (!bbox || (mapInstance && mapInstance.getZoom() < 7)) { setErr(t('zoomInMore')); return; }
               const label = name.trim() || `${t('visibleArea')} ${new Date().toLocaleDateString()}`;
-              prepare('area', () => prepareArea(bbox, maxzoom), { name: label, bbox, zoom: maxzoom });
+              prepare('area', () => prepareArea(bbox, maxzoom, withTerrain), { name: label, bbox, zoom: maxzoom });
             }}>{preparing === 'area' ? t('preparing') : t('prepare')}</button>
           )}
           {preparing === 'area' && <Progress value={null} />}

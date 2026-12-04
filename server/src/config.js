@@ -22,6 +22,19 @@ export const config = {
   protomapsBuildsUrl: process.env.PROTOMAPS_BUILDS_URL || 'https://build-metadata.protomaps.dev/builds.json',
   protomapsBuildBase: process.env.PROTOMAPS_BUILD_BASE || 'https://build.protomaps.com/',
   geofabrikIndexUrl: process.env.GEOFABRIK_INDEX_URL || 'https://download.geofabrik.de/index-v1.json',
+  // 3D terrain (Mapterhorn, terrarium-encoded WebP DEM tiles, 512 px)
+  terrainUrl: process.env.TERRAIN_URL || 'https://download.mapterhorn.com/planet.pmtiles',
+  terrainMaxZoom: Number(process.env.TERRAIN_MAXZOOM || 11),
+  // BRouter (route planner)
+  brouterJar: process.env.BROUTER_JAR || '/opt/brouter/brouter.jar',
+  brouterProfilesDir: process.env.BROUTER_PROFILES || path.join(import.meta.dirname, '../brouter'),
+  brouterPort: Number(process.env.BROUTER_PORT || 17777),
+  brouterXmx: process.env.BROUTER_XMX || '256m',
+  brouterSegmentsUrl: process.env.BROUTER_SEGMENTS_URL || 'https://brouter.de/brouter/segments4/',
+  // Weather (Open-Meteo, proxied by the server; coordinates are rounded to ~5 km)
+  weatherUrl: process.env.WEATHER_URL || 'https://api.open-meteo.com/v1/forecast',
+  // Natura 2000 (EEA ArcGIS service; can also be uploaded by the admin as GeoJSON)
+  natura2000Url: process.env.NATURA2000_URL || 'https://bio.discomap.eea.europa.eu/arcgis/rest/services/ProtectedSites/Natura2000Sites/MapServer',
   // Highest zoom stored on the server and downloaded to phones. MapLibre overzooms beyond it.
   maxZoom: 14,
 };
@@ -35,8 +48,11 @@ export const paths = {
   extractDir: path.join(dataDir, 'tmp', 'extracts'),
   photoDir: path.join(dataDir, 'photos'),
   buildDir: path.join(dataDir, 'build'),
+  terrainDir: path.join(dataDir, 'tiles', 'terrain'),
+  segmentsDir: path.join(dataDir, 'routing', 'segments4'),
+  overlayDir: path.join(dataDir, 'overlays'),
 };
 
-for (const dir of [paths.basemapDir, paths.osmDir, paths.tmpDir, paths.extractDir, paths.photoDir, paths.buildDir]) {
+for (const dir of [paths.basemapDir, paths.terrainDir, paths.segmentsDir, paths.overlayDir, paths.osmDir, paths.tmpDir, paths.extractDir, paths.photoDir, paths.buildDir]) {
   fs.mkdirSync(dir, { recursive: true });
 }

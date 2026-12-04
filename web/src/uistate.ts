@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Feature } from 'geojson';
+import type { Leg } from './router';
 
 /** Small observable store for map tools shared between the map and the panels. */
-function createStore<T>(initial: T) {
+export function createStore<T>(initial: T) {
   let value = initial;
   const listeners = new Set<() => void>();
   return {
@@ -36,3 +37,23 @@ export function bearing(from: [number, number], to: [number, number]) {
   const x = Math.cos(from[1] * r) * Math.sin(to[1] * r) - Math.sin(from[1] * r) * Math.cos(to[1] * r) * Math.cos((to[0] - from[0]) * r);
   return (Math.atan2(y, x) / r + 360) % 360;
 }
+
+/** Route planner state. */
+export interface PlannerState {
+  active: boolean;
+  points: [number, number][];
+  legs: Leg[];
+  mode: 'route' | 'straight';
+  busy: boolean;
+}
+export const planner = createStore<PlannerState>({ active: false, points: [], legs: [], mode: 'route', busy: false });
+
+/** Live positions of group members. */
+export interface MemberPosition {
+  userId: string; username: string; groups: string[];
+  lat: number; lon: number; heading: number | null; speed: number | null; updatedAt: number;
+}
+export const members = createStore<MemberPosition[]>([]);
+
+/** Car mode (big buttons, follow + heading-up). */
+export const carMode = createStore<boolean>(false);

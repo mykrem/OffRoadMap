@@ -7,6 +7,10 @@ import { authRoutes } from './auth.js';
 import { syncRoutes } from './sync.js';
 import { tileRoutes, reloadTiles } from './tiles.js';
 import { regionRoutes, bootstrapRegions } from './regions.js';
+import { routingRoutes } from './routing.js';
+import { groupRoutes } from './groups.js';
+import { weatherRoutes } from './weather.js';
+import { overlayRoutes } from './overlays.js';
 
 const app = Fastify({
   logger: { level: process.env.LOG_LEVEL || 'info' },
@@ -22,6 +26,10 @@ authRoutes(app);
 syncRoutes(app);
 tileRoutes(app);
 regionRoutes(app);
+routingRoutes(app);
+groupRoutes(app);
+weatherRoutes(app);
+overlayRoutes(app);
 
 // Fonts & sprites for the map style (Protomaps basemaps-assets, bundled into the image)
 if (fs.existsSync(config.mapAssetsDir)) {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Feature, MultiLineString, Position } from 'geojson';
 import { fmtDistance, t } from '../i18n';
-import { COLORS } from '../mapstyle';
+import { COLORS, DIFFICULTY_COLORS, difficultyOf } from '../mapstyle';
 import { coordsBBox, haversine } from '../geo';
 import { highlight } from '../uistate';
 import { mapInstance } from './MapView';
@@ -19,7 +19,7 @@ export function accessClass(p: Record<string, unknown>): AccessClass {
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-interface TrackResult { name: string; parts: Position[][]; length: number; dist: number; access: AccessClass; rough: boolean }
+interface TrackResult { name: string; parts: Position[][]; length: number; dist: number; access: AccessClass; difficulty: number }
 interface PointResult { name: string; kind: string; lon: number; lat: number; dist: number }
 
 function collect() {
@@ -28,18 +28,18 @@ function collect() {
   const c = m.getCenter();
   const center: [number, number] = [c.lng, c.lat];
 
-  const byName = new Map<string, { parts: Position[][]; access: Record<AccessClass, number>; rough: number }>();
+  const byName = new Map<string, { parts: Position[][]; access: Record<AccessClass, number>; diff: number[] }>();
   for (const f of m.querySourceFeatures('offroad', { sourceLayer: 'offroad' })) {
     const name = f.properties?.name;
     if (!name) continue;
     const g = f.geometry;
     const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
     let e = byName.get(name);
-    if (!e) { e = { parts: [], access: { legal: 0, destination: 0, illegal: 0, unknown: 0 }, rough: 0 }; byName.set(name, e); }
+    if (!e) { e = { parts: [], access: { legal: 0, destination: 0, illegal: 0, unknown: 0 }, diff: [0, 0, 0, 0] }; byName.set(name, e); }
     for (const l of lines) {
       e.parts.push(l);
       e.access[accessClass(f.properties)] += l.length;
-      if (/grade[345]/.test(String(f.properties?.tracktype))) e.rough += l.length;
+      e.diff[difficultyOf(f.properties)] += l.length;
     }
   }
   const tracks: TrackResult[] = [];
@@ -58,7 +58,10 @@ function collect() {
     }
     const access = (Object.entries(e.access).sort((a, b) => b[1] - a[1])[0][0]) as AccessClass;
     const total = Object.values(e.access).reduce((a, b) => a + b, 0);
-    tracks.push({ name, parts: e.parts, length, dist, access, rough: e.rough > total / 2 });
+    // the hardest level that makes up at least 15 % of the trail
+    let difficulty = 0;
+    for (let d = 3; d >= 0; d--) if (e.diff[d] >= total * 0.15) { difficulty = d; break; }
+    tracks.push({ name, parts: e.parts, length, dist, access, difficulty });
   }
   tracks.sort((a, b) => a.dist - b.dist);
 
@@ -120,7 +123,7 @@ export function DiscoverPanel(props: { onClose: () => void; focusSearch?: boolea
       <input ref={inputRef} class="search" type="search" placeholder={t('searchPlaceholder')} value={q}
         onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
       {coord && (
-        <button class="btn primary" onClick={() => flyTo(+coord[2], +coord[1], 15)}>⌖ {coord[1]}, {coord[2]}</button>
+        <button class="btn primary" onClick={() => flyTo(+coord[2], +coord[1], 15)}>{coord[1]}, {coord[2]}</button>
       )}
 
       <h3>{t('nearbyTracks')}</h3>
@@ -128,10 +131,11 @@ export function DiscoverPanel(props: { onClose: () => void; focusSearch?: boolea
       <ul class="list cards">
         {tracks.slice(0, 25).map((tr) => (
           <li key={tr.name} onClick={() => showTrack(tr)}>
-            <i class="trail-swatch" style={{ background: ACCESS_COLOR[tr.access] }} />
+            <i class="trail-swatch" style={{ background: DIFFICULTY_COLORS[tr.difficulty] }} />
             <div class="grow">
               <b>{tr.name}</b>
-              <div class="muted small">~{fmtDistance(tr.length)} · {fmtDistance(tr.dist)} {t('away')}{tr.rough ? ` · ${t('rough')}` : ''}</div>
+              <div class="muted small">{[t('diffEasy'), t('diffModerate'), t('diffDifficult'), t('diffExtreme')][tr.difficulty]} · ~{fmtDistance(tr.length)} · {fmtDistance(tr.dist)} {t('away')}
+                {tr.access !== 'unknown' && <i class="dot" style={{ background: ACCESS_COLOR[tr.access], width: 8, height: 8, marginLeft: 6 }} />}</div>
             </div>
           </li>
         ))}

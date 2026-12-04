@@ -8,7 +8,7 @@ export interface TrackData {
   coords: Coord[];
   color?: string;
   visible?: boolean;
-  source?: 'recorded' | 'imported';
+  source?: 'recorded' | 'imported' | 'planned';
 }
 
 export interface WaypointData {
@@ -20,6 +20,8 @@ export interface WaypointData {
   createdAt: number;
   color?: string;
   photos?: string[];
+  /** category: camp, parking, obstacle, poi, water, fuel, view, other */
+  cat?: string;
 }
 
 export type Item =

@@ -8,14 +8,14 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',
-      includeAssets: ['icons/*.png', 'icons/*.svg'],
+      includeAssets: ['icons/*.png', 'icons/*.svg', 'logo.svg'],
       manifest: {
         name: 'OffRoadMap',
         short_name: 'OffRoadMap',
         description: 'Offline offroad térkép Európához – saját szerverről',
         lang: 'hu',
-        theme_color: '#1b2a1e',
-        background_color: '#121a14',
+        theme_color: '#0d1410',
+        background_color: '#0d1410',
         display: 'standalone',
         orientation: 'any',
         start_url: '/',

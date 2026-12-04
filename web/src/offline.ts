@@ -76,6 +76,41 @@ export async function loadPacks() {
 const area = (b: BBox) => (b[2] - b[0]) * (b[3] - b[1]);
 const EMPTY = { data: new ArrayBuffer(0) };
 
+/** A tile from the offline packs, else from the server; null if not available. */
+export async function getTile(layer: string, z: number, x: number, y: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+  const tb = tileBounds(z, x, y);
+  let covered = false;
+  for (const p of packs) {
+    if (p.layer !== layer || z > p.maxzoom || !intersects(tb, p.bounds)) continue;
+    try {
+      const r = await p.pm.getZxy(z, x, y, signal);
+      if (r?.data?.byteLength) return r.data;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+    if (contains(p.bounds, tb)) covered = true;
+  }
+  if (covered || !navigator.onLine) return null;
+  try {
+    const res = await fetch(`/tiles/${layer}/${z}/${x}/${y}?v=${tileVersion}`, { signal, credentials: 'same-origin' });
+    if (res.status === 200) return await res.arrayBuffer();
+  } catch (err) {
+    if (signal?.aborted) throw err;
+  }
+  return null;
+}
+
+/** Highest zoom available offline for a layer at a point (null = none). */
+export function offlineMaxZoom(layer: string, lon: number, lat: number): number | null {
+  let best: number | null = null;
+  for (const p of packs) {
+    if (p.layer !== layer) continue;
+    const b = p.bounds;
+    if (lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]) best = Math.max(best ?? 0, p.maxzoom);
+  }
+  return best;
+}
+
 /**
  * orm://<layer>/<z>/<x>/<y>
  * 1. offline packs on the phone, 2. the server (cached by the service worker), 3. empty tile.
@@ -84,28 +119,8 @@ export function registerTileProtocol() {
   addProtocol('orm', async (params, abort) => {
     const m = params.url.match(/^orm:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/);
     if (!m) throw new Error(`bad tile url ${params.url}`);
-    const layer = m[1];
-    const z = +m[2], x = +m[3], y = +m[4];
-    const tb = tileBounds(z, x, y);
-    let covered = false;
-    for (const p of packs) {
-      if (p.layer !== layer || z > p.maxzoom || !intersects(tb, p.bounds)) continue;
-      try {
-        const r = await p.pm.getZxy(z, x, y, abort.signal);
-        if (r?.data?.byteLength) return { data: r.data };
-      } catch (err) {
-        if (abort.signal.aborted) throw err;
-      }
-      if (contains(p.bounds, tb)) covered = true;
-    }
-    if (covered || !navigator.onLine) return EMPTY;
-    try {
-      const res = await fetch(`/tiles/${layer}/${z}/${x}/${y}?v=${tileVersion}`, { signal: abort.signal, credentials: 'same-origin' });
-      if (res.status === 200) return { data: await res.arrayBuffer() };
-    } catch (err) {
-      if (abort.signal.aborted) throw err;
-    }
-    return EMPTY;
+    const data = await getTile(m[1], +m[2], +m[3], +m[4], abort.signal);
+    return data ? { data } : EMPTY;
   });
 }
 
@@ -115,16 +130,16 @@ export async function listRegions(): Promise<OfflineRegion[]> {
 }
 
 export interface PreparedPack { id: string; layer: string; source: string; bounds: BBox; maxzoom: number; size: number }
-export interface ServerRegion { id: string; name: string; bbox: BBox; basemapSize: number; updatedAt: number | null }
+export interface ServerRegion { id: string; name: string; bbox: BBox; basemapSize: number; terrainSize: number; updatedAt: number | null }
 
 export const listServerRegions = () => api<ServerRegion[]>('/api/regions');
 
-export function prepareArea(bbox: BBox, maxzoom: number) {
-  return api<{ packs: PreparedPack[] }>('/api/offline/prepare', { body: { bbox, maxzoom } });
+export function prepareArea(bbox: BBox, maxzoom: number, terrain = true) {
+  return api<{ packs: PreparedPack[] }>('/api/offline/prepare', { body: { bbox, maxzoom, terrain } });
 }
 
-export function prepareCountry(regionId: string, maxzoom: number) {
-  return api<{ packs: PreparedPack[] }>('/api/offline/prepare', { body: { regionId, maxzoom } });
+export function prepareCountry(regionId: string, maxzoom: number, terrain = true) {
+  return api<{ packs: PreparedPack[] }>('/api/offline/prepare', { body: { regionId, maxzoom, terrain } });
 }
 
 /** Create the region record (status partial) and its pack records, then download. */

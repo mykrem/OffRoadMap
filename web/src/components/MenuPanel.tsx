@@ -10,7 +10,7 @@ interface AdminUser { id: string; username: string; isAdmin: boolean; createdAt:
 interface CatalogEntry { id: string; name: string; parent: string; level: number; bbox: number[] }
 interface Job { id: number; type: string; regionId: string | null; status: string; step: string; progress: number | null; error?: string; log: string[] }
 interface RegionsState {
-  regions: { id: string; name: string; hasBasemap: boolean; hasOsm: boolean; basemap?: { size: number; build: string; updatedAt: number }; osm?: { size: number; updatedAt: number } }[];
+  regions: { id: string; name: string; hasBasemap: boolean; hasOsm: boolean; hasTerrain?: boolean; hasRouting?: boolean; terrain?: { size: number } | null; basemap?: { size: number; build: string; updatedAt: number }; osm?: { size: number; updatedAt: number } }[];
   offroad: { size: number; updatedAt: number } | null;
   jobs: Job[];
 }
@@ -163,12 +163,13 @@ function RegionsAdmin() {
             <div class="grow">
               <b>{r.name}</b>
               <div class="muted small">
-                {r.hasBasemap ? `🗺 ${fmtBytes(r.basemap?.size || 0)}` : '🗺 –'} · {r.hasOsm ? `OSM ${fmtBytes(r.osm?.size || 0)}` : 'OSM –'}
+                {t('basemap')} {r.hasBasemap ? fmtBytes(r.basemap?.size || 0) : '–'} · OSM {r.hasOsm ? fmtBytes(r.osm?.size || 0) : '–'}
+                {' · '}3D {r.hasTerrain ? fmtBytes(r.terrain?.size || 0) : '–'} · {t('routing')} {r.hasRouting ? '✓' : '–'}
                 {r.basemap?.updatedAt ? ` · ${fmtDate(r.basemap.updatedAt)}` : ''}
               </div>
             </div>
-            <button class="btn small" disabled={busy} onClick={() => act(() => api(`/api/admin/regions/${r.id}/update`, { body: {} }))}>⟳ {t('update')}</button>
-            <button class="btn small danger" disabled={busy} onClick={() => confirm(`${t('confirmDelete')} ${r.name}`) && act(() => api(`/api/admin/regions/${r.id}`, { method: 'DELETE' }))}>🗑</button>
+            <button class="btn small" disabled={busy} onClick={() => act(() => api(`/api/admin/regions/${r.id}/update`, { body: {} }))}>{t('update')}</button>
+            <button class="btn small danger" disabled={busy} onClick={() => confirm(`${t('confirmDelete')} ${r.name}`) && act(() => api(`/api/admin/regions/${r.id}`, { method: 'DELETE' }))}>{t('delete')}</button>
           </li>
         ))}
       </ul>
@@ -184,6 +185,55 @@ function RegionsAdmin() {
           <pre class="log">{j.log.join('\n')}</pre>
         </details>
       ))}
+    </section>
+  );
+}
+
+interface NaturaMeta { count: number; size: number; updatedAt: number; countries: string[]; source: string }
+
+function NaturaAdmin() {
+  const [meta, setMeta] = useState<NaturaMeta | null>(null);
+  const [countries, setCountries] = useState('HU');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = () => api<{ natura2000: NaturaMeta | null }>('/api/overlays').then((o) => setMeta(o.natura2000)).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const upload = async (f: File) => {
+    setBusy(true); setMsg('');
+    try {
+      const res = await fetch('/api/admin/overlays/natura2000/upload', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/geo+json' }, body: f,
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error === 'not_wgs84' ? t('naturaNotWgs84') : j.error || `HTTP ${res.status}`);
+      setMsg(`✓ ${j.count}`);
+      await load();
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  };
+
+  return (
+    <section>
+      <h3>Natura 2000</h3>
+      <p class="muted small">{meta ? `${meta.count} · ${meta.countries.join(', ')} · ${fmtBytes(meta.size)} · ${fmtDate(meta.updatedAt)} (${meta.source})` : t('naturaNone')}</p>
+      <div class="form-row">
+        <input value={countries} onInput={(e) => setCountries((e.target as HTMLInputElement).value.toUpperCase())} placeholder="HU, SK" />
+        <button class="btn primary" disabled={busy} onClick={async () => {
+          setMsg('');
+          try { await api('/api/admin/overlays/natura2000/import', { body: { countries } }); setMsg(t('naturaQueued')); }
+          catch (e) { setMsg(errorText(e)); }
+        }}>{t('naturaImport')}</button>
+      </div>
+      <p class="muted small">{t('naturaImportHint')}</p>
+      <label class="btn small" style={{ display: 'inline-flex', margin: 0 }}>
+        {t('naturaUpload')}
+        <input type="file" accept=".geojson,.json,application/geo+json,application/json" hidden disabled={busy}
+          onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) upload(f); }} />
+      </label>
+      {meta && <button class="btn small danger" style={{ marginLeft: 8 }} onClick={async () => { if (confirm(t('confirmDelete'))) { await api('/api/admin/overlays/natura2000', { method: 'DELETE' }); load(); } }}>{t('delete')}</button>}
+      {busy && <Progress value={null} />}
+      {msg && <p class="small">{msg}</p>}
     </section>
   );
 }
@@ -205,6 +255,7 @@ export function MenuPanel(props: { user: User; onClose: () => void; onLogout: ()
           <h2 class="section-title">{t('admin')}</h2>
           <UsersAdmin me={props.user} />
           <RegionsAdmin />
+          <NaturaAdmin />
         </>
       )}
       <section>

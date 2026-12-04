@@ -71,6 +71,18 @@ export const listRegions = () => getSetting('regions', []);
 const saveRegions = (r) => setSetting('regions', r);
 const basemapFile = (id) => path.join(paths.basemapDir, `${id}.pmtiles`);
 const osmFile = (id) => path.join(paths.osmDir, `${id}.osm.pbf`);
+const terrainFile = (id) => path.join(paths.terrainDir, `${id}.pmtiles`);
+
+/** BRouter 5x5 degree segment tiles covering a bbox, e.g. E15_N45.rd5 */
+export function segmentNames(bbox) {
+  const names = [];
+  for (let lon = Math.floor(bbox[0] / 5) * 5; lon < bbox[2]; lon += 5) {
+    for (let lat = Math.floor(bbox[1] / 5) * 5; lat < bbox[3]; lat += 5) {
+      names.push(`${lon < 0 ? 'W' : 'E'}${Math.abs(lon)}_${lat < 0 ? 'S' : 'N'}${Math.abs(lat)}.rd5`);
+    }
+  }
+  return names;
+}
 
 // ---------------------------------------------------------------- jobs
 const jobs = [];
@@ -84,7 +96,7 @@ function publicJob(j) {
   };
 }
 
-function enqueue(type, regionId, run) {
+export function enqueue(type, regionId, run) {
   const job = { id: nextJobId++, type, regionId, status: 'queued', step: '', progress: null, log: [], createdAt: Date.now(), run };
   jobs.push(job);
   if (jobs.length > 50) jobs.splice(0, jobs.length - 50);
@@ -147,6 +159,68 @@ async function buildBasemap(region, ctx) {
   );
   fs.renameSync(tmp, out);
   return { build, size: fs.statSync(out).size, updatedAt: Date.now() };
+}
+
+async function buildTerrain(region, ctx) {
+  ctx.step('3D domborzat kivágása (Mapterhorn)');
+  ctx.log(`forrás: ${config.terrainUrl}`);
+  const out = terrainFile(region.id);
+  const tmp = path.join(paths.tmpDir, `${region.id}.terrain.pmtiles`);
+  fs.rmSync(tmp, { force: true });
+  const pad = 0.05;
+  const bbox = [region.bbox[0] - pad, region.bbox[1] - pad, region.bbox[2] + pad, region.bbox[3] + pad];
+  let last = 0;
+  await runPmtiles(
+    ['extract', config.terrainUrl, tmp, `--bbox=${bbox.join(',')}`, `--maxzoom=${config.terrainMaxZoom}`, '--download-threads=4'],
+    (line) => {
+      const m = line.match(/(\d{1,3})%/);
+      if (m) ctx.job.progress = Number(m[1]);
+      if (!m || Date.now() - last > 5000) { last = Date.now(); ctx.log(line.slice(0, 200)); }
+    },
+  );
+  fs.renameSync(tmp, out);
+  return { size: fs.statSync(out).size, updatedAt: Date.now() };
+}
+
+async function downloadFile(url, file, ctx) {
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  let done = 0;
+  const tmp = `${file}.part`;
+  const counter = new TransformStream({
+    transform(chunk, controller) {
+      done += chunk.byteLength;
+      if (total) ctx.job.progress = Math.floor((done / total) * 100);
+      controller.enqueue(chunk);
+    },
+  });
+  await pipeline(Readable.fromWeb(res.body.pipeThrough(counter)), fs.createWriteStream(tmp));
+  fs.renameSync(tmp, file);
+  return done;
+}
+
+async function downloadSegments(region, ctx, force) {
+  ctx.step('Útvonaltervező adatok (BRouter szegmensek)');
+  for (const name of segmentNames(region.bbox)) {
+    const file = path.join(paths.segmentsDir, name);
+    if (!force && fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 20 * 86400_000) {
+      ctx.log(`${name}: megvan`);
+      continue;
+    }
+    try {
+      const size = await downloadFile(config.brouterSegmentsUrl + name, file, ctx);
+      ctx.log(`${name}: ${(size / 1e6).toFixed(1)} MB`);
+    } catch (err) {
+      ctx.log(`${name}: ${err.message}`);
+    }
+  }
+}
+
+/** Optional steps: a failure is logged but does not fail the whole job. */
+async function optional(ctx, fn) {
+  try { return await fn(); }
+  catch (err) { ctx.log(`⚠ ${err.message}`); return null; }
 }
 
 async function downloadPbf(region, ctx) {
@@ -231,8 +305,11 @@ export async function addRegion(id) {
     if (!regions.includes(region)) { regions.push(region); saveRegions(regions); }
     const basemap = await buildBasemap(region, ctx);
     await reloadTiles();
+    const terrain = await optional(ctx, () => buildTerrain(region, ctx));
+    await reloadTiles();
+    await optional(ctx, () => downloadSegments(region, ctx, !!region.basemap));
     const osm = await downloadPbf(region, ctx);
-    const current = listRegions().map((r) => (r.id === id ? { ...r, basemap, osm } : r));
+    const current = listRegions().map((r) => (r.id === id ? { ...r, basemap, osm, terrain: terrain || r.terrain || null } : r));
     saveRegions(current);
     await buildOffroad(ctx);
   });
@@ -248,9 +325,16 @@ export function removeRegion(id) {
   if (!listRegions().some((r) => r.id === id)) throw Object.assign(new Error('unknown_region'), { statusCode: 404 });
   return enqueue('remove', id, async (ctx) => {
     ctx.step('Régió törlése');
-    saveRegions(listRegions().filter((r) => r.id !== id));
+    const removed = listRegions().find((r) => r.id === id);
+    const rest = listRegions().filter((r) => r.id !== id);
+    saveRegions(rest);
     fs.rmSync(basemapFile(id), { force: true });
+    fs.rmSync(terrainFile(id), { force: true });
     fs.rmSync(osmFile(id), { force: true });
+    const stillUsed = new Set(rest.flatMap((r) => segmentNames(r.bbox)));
+    for (const name of segmentNames(removed?.bbox || [0, 0, 0, 0])) {
+      if (!stillUsed.has(name)) fs.rmSync(path.join(paths.segmentsDir, name), { force: true });
+    }
     await reloadTiles();
     await buildOffroad(ctx);
   });
@@ -269,6 +353,8 @@ export function regionRoutes(app) {
       ...r,
       hasBasemap: fs.existsSync(basemapFile(r.id)),
       hasOsm: fs.existsSync(osmFile(r.id)),
+      hasTerrain: fs.existsSync(terrainFile(r.id)),
+      hasRouting: segmentNames(r.bbox).every((n) => fs.existsSync(path.join(paths.segmentsDir, n))),
     })),
     offroad: fs.existsSync(paths.offroadFile)
       ? { size: fs.statSync(paths.offroadFile).size, updatedAt: fs.statSync(paths.offroadFile).mtimeMs }

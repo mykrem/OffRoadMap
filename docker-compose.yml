@@ -17,5 +17,9 @@ services:
       DEFAULT_REGIONS: ""
       # Anyone reaching the site may register (otherwise invite links only)
       OPEN_REGISTRATION: "false"
+      # Max zoom of the 3D terrain extract (12 = more detail, ~4x the size)
+      TERRAIN_MAXZOOM: "11"
+      # Heap for the BRouter routing server (started on demand)
+      BROUTER_XMX: "256m"
     volumes:
       - ./data:/data

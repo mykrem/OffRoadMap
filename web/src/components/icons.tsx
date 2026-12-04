@@ -34,3 +34,49 @@ export const IconFilter = () => (
 export const IconWheel = () => (
   <svg {...base} stroke-width={2}><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3" /><path d="M12 3.5V9m0 6v5.5M3.5 12H9m6 0h5.5" /></svg>
 );
+export const IconRoute = () => (
+  <svg {...base}><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="6" r="2.5" /><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5" /></svg>
+);
+export const IconWeather = () => (
+  <svg {...base}><path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A5.5 5.5 0 0 0 7.3 10 4 4 0 0 0 7 18z" /><path d="M9 21l1-1.5m3 1.5 1-1.5" /></svg>
+);
+export const IconGroup = () => (
+  <svg {...base}><circle cx="9" cy="8" r="3.2" /><path d="M3 19a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.4" /><path d="M16 14.2a4.8 4.8 0 0 1 5.5 4.8" /></svg>
+);
+export const IconCar = () => (
+  <svg {...base}><path d="M5 16V11l2-5h10l2 5v5" /><path d="M3.5 11h17" /><rect x="3.5" y="11" width="17" height="5" rx="1.5" /><circle cx="7.5" cy="18.5" r="1.5" /><circle cx="16.5" cy="18.5" r="1.5" /></svg>
+);
+export const IconCube = () => (
+  <svg {...base}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" /><path d="m4 7.5 8 4.5 8-4.5M12 12v9" /></svg>
+);
+export const IconPlus = () => (
+  <svg {...base}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const IconUndo = () => (
+  <svg {...base}><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+);
+export const IconRecord = () => (
+  <svg {...base}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" fill="currentColor" /></svg>
+);
+export const IconMinus = () => (
+  <svg {...base}><path d="M5 12h14" /></svg>
+);
+export const IconClose = () => (
+  <svg {...base}><path d="M6 6l12 12M18 6 6 18" /></svg>
+);
+
+/** Vehicle silhouettes (line icons). */
+export function VehicleIcon(props: { v: string; size?: number }) {
+  const s = props.size ?? 24;
+  const p = { ...base, width: s, height: s };
+  if (props.v === 'moto') {
+    return <svg {...p}><circle cx="5.5" cy="16" r="3" /><circle cx="18.5" cy="16" r="3" /><path d="M5.5 16 9 10h5l2.5 6M14 10l-1-3h3M9 10l-2-2H5" /></svg>;
+  }
+  if (props.v === 'atv') {
+    return <svg {...p}><circle cx="6" cy="16.5" r="2.8" /><circle cx="18" cy="16.5" r="2.8" /><path d="M3 13h18M7 13l2-4h6l2 4M10 9l1-2h3" /></svg>;
+  }
+  if (props.v === 'utv') {
+    return <svg {...p}><circle cx="6.5" cy="17" r="2.5" /><circle cx="17.5" cy="17" r="2.5" /><path d="M3 14h18v-2l-3-1-2-5H8L6 11H3z" /><path d="M8 6v5m8-5v5" /></svg>;
+  }
+  return <svg {...p}><circle cx="7" cy="17" r="2.3" /><circle cx="17" cy="17" r="2.3" /><path d="M3 15v-3l2-5h10l3 4h2.5v4" /><path d="M9.3 17h5.4M5 11h13" /></svg>;
+}
