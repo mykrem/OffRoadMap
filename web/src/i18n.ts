@@ -367,6 +367,17 @@ const hu = {
   sourceCompass: 'Telefon iránytű (mágneses)',
   compassHint: 'Mozgás közben (kb. 5 km/h felett) a GPS menetirányát mutatja, ez autóban pontosabb. Álló helyzetben a telefon iránytűjét; ha pontatlan, mozgasd a telefont nyolcas alakban. A GPS gomb második koppintására a térkép a menetiránnyal együtt fordul.',
   headingUp: 'Menetirány felfelé',
+  installTitle: 'Telepítsd az OffRoadMap appot',
+  installPerkOffline: 'Offline térkép és navigáció net nélkül',
+  installPerkFull: 'Teljes képernyő, saját ikon a főképernyőn',
+  installPerkStorage: 'A letöltött térképek tartósan megmaradnak',
+  install: 'Telepítés',
+  notNow: 'Most nem',
+  add: 'Hozzáadás',
+  iosStep1: 'Koppints a Megosztás gombra a Safari sávjában',
+  iosStep2: 'Válaszd a „Főképernyőhöz adás” lehetőséget (lejjebb görgetve)',
+  iosStep3: 'Koppints a „Hozzáadás” gombra, majd indítsd az appot az ikonról',
+  iosOpenInSafari: 'iPhone-on csak a Safari tudja a főképernyőre telepíteni. Nyisd meg ezt a címet Safariban:',
 };
 
 type Dict = typeof hu;
@@ -724,6 +735,17 @@ const en: Dict = {
   sourceCompass: 'Phone compass (magnetic)',
   compassHint: 'While moving (above ~5 km/h) it shows the GPS course, which is more accurate in a car. Standing still it uses the phone compass; if it is off, move the phone in a figure eight. Tap the GPS button twice to turn the map with your heading.',
   headingUp: 'Heading up',
+  installTitle: 'Install the OffRoadMap app',
+  installPerkOffline: 'Offline maps and navigation without signal',
+  installPerkFull: 'Full screen, own icon on the home screen',
+  installPerkStorage: 'Downloaded maps are kept permanently',
+  install: 'Install',
+  notNow: 'Not now',
+  add: 'Add',
+  iosStep1: 'Tap the Share button in the Safari bar',
+  iosStep2: 'Choose “Add to Home Screen” (scroll down)',
+  iosStep3: 'Tap “Add”, then open the app from its icon',
+  iosOpenInSafari: 'On iPhone only Safari can install to the home screen. Open this address in Safari:',
 };
 
 export type Lang = 'hu' | 'en';

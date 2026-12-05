@@ -4,6 +4,8 @@ import { errorText, logout, registerPasskey } from '../auth';
 import { fmtBytes, fmtDate, lang, setLang, t } from '../i18n';
 import { syncNow, useStore } from '../store';
 import { CopyField, Progress, Sheet } from './ui';
+import { installKind, installOpen } from '../install';
+import { useStoreValue } from '../uistate';
 
 interface Passkey { id: string; deviceName: string | null; createdAt: number; lastUsedAt: number | null }
 interface AdminUser { id: string; username: string; isAdmin: boolean; createdAt: number; passkeys: number; lastLogin: number | null }
@@ -49,6 +51,17 @@ function Account(props: { user: User; onLogout: () => void }) {
         try { await syncNow(); await logout(); } catch { /* offline */ }
         props.onLogout();
       }}>{t('logout')}</button>
+    </section>
+  );
+}
+
+function InstallRow() {
+  const kind = useStoreValue(installKind);
+  if (!kind) return null;
+  return (
+    <section>
+      <h3>{t('installTitle')}</h3>
+      <button class="btn primary" onClick={() => installOpen.set(true)}>{t('install')}</button>
     </section>
   );
 }
@@ -242,6 +255,7 @@ export function MenuPanel(props: { user: User; onClose: () => void; onLogout: ()
   return (
     <Sheet title={t('menuTitle')} onClose={props.onClose}>
       <Account user={props.user} onLogout={props.onLogout} />
+      <InstallRow />
       <SyncSection />
       <section>
         <h3>{t('language')}</h3>

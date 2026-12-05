@@ -32,6 +32,8 @@ import { Compass } from './components/Compass';
 import { CompassPanel } from './components/CompassPanel';
 import { communitySelected, shareDraft } from './community';
 import { restartToUpdate, updateReady } from './update';
+import { maybeShowInstall } from './install';
+import { InstallPrompt } from './components/InstallPrompt';
 import { VEHICLES } from './components/LayersPanel';
 import { Sheet, Tabs } from './components/ui';
 import {
@@ -140,6 +142,7 @@ export function App() {
       .catch(() => {});
     api<{ natura2000: unknown }>('/api/overlays').then((o) => setHasNatura(!!o.natura2000)).catch(() => {});
     refreshGroups();
+    maybeShowInstall();
   };
 
   // GPS button: off → follow (north up) → heading up → follow …
@@ -293,6 +296,7 @@ export function App() {
       )}
 
       <CarMode />
+      <InstallPrompt />
 
       {editWp && <WaypointEditor key={editWp} id={editWp} onClose={() => setEditWp(null)} onRouteTo={routeTo} />}
       {!editWp && (tab === 'discover' || tab === 'search') && <DiscoverPanel key={tab} focusSearch={tab === 'search'} onClose={close} />}

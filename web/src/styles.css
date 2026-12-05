@@ -423,3 +423,25 @@ textarea.field { resize: vertical; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; background: var(--surface); border-radius: var(--r-md); padding: 12px 14px; font-size: 15px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- install prompt ---------- */
+.install-backdrop {
+  position: absolute; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-end; justify-content: center;
+  padding: 12px 12px calc(12px + var(--safe-bottom)); animation: fade-in 0.2s ease;
+}
+.install-card {
+  width: 100%; max-width: 420px; background: var(--material-strong); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border-radius: 26px; padding: 22px 20px 12px; box-shadow: var(--shadow); text-align: center;
+  display: flex; flex-direction: column; align-items: center; animation: slide-up 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.install-logo { width: 72px; height: 72px; border-radius: 17px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+.install-card h2 { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; margin: 14px 0 6px; }
+.install-perks { list-style: none; padding: 0; margin: 0 0 16px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.install-steps { list-style: none; padding: 0; margin: 0 0 10px; width: 100%; text-align: left; background: var(--surface); border-radius: var(--r-md); }
+.install-steps li { display: flex; align-items: center; gap: 12px; padding: 11px 14px; font-size: 15px; }
+.install-steps li + li { border-top: 0.5px solid var(--separator); }
+.step-ico { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--fill); color: #0a84ff; }
+.step-ico.add { width: auto; padding: 0 8px; font-size: 13px; font-weight: 700; }
+.btn.big { width: 100%; padding: 14px; font-size: 17px; border-radius: 14px; }
+.install-card .btn.link { margin-top: 6px; padding: 10px; }
+@keyframes fade-in { from { opacity: 0; } }

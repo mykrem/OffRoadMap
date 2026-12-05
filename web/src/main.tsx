@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { App } from './App';
 import { registerTileProtocol } from './offline';
 import { initUpdates } from './update';
+import { initInstall } from './install';
 import './styles.css';
 
 // MapLibre 6 ships its web worker as a separate module file
@@ -29,4 +30,5 @@ window.addEventListener('resize', fixAppHeight);
 window.addEventListener('orientationchange', () => setTimeout(fixAppHeight, 300));
 registerTileProtocol();
 initUpdates();
+initInstall();
 render(<App />, document.getElementById('app')!);
