@@ -131,12 +131,13 @@ export function offroadSchema(regions) {
             geometry: 'point',
             min_zoom: 11,
             include_when: {
-              amenity: ['fuel', 'drinking_water', 'shelter', 'water_point'],
-              tourism: ['camp_site', 'viewpoint', 'picnic_site', 'wilderness_hut', 'alpine_hut'],
+              amenity: ['fuel', 'drinking_water', 'shelter', 'water_point', 'toilets'],
+              shop: ['car_repair', 'tyres'],
+              tourism: ['camp_site', 'caravan_site', 'viewpoint', 'picnic_site', 'wilderness_hut', 'alpine_hut'],
               natural: ['spring', 'peak'],
             },
             attributes: [
-              { key: 'amenity' }, { key: 'tourism' }, { key: 'natural' }, { key: 'name' }, { key: 'ele' },
+              { key: 'amenity' }, { key: 'shop' }, { key: 'tourism' }, { key: 'natural' }, { key: 'name' }, { key: 'ele' },
               { key: 'drinking_water' }, { key: 'opening_hours' },
             ],
           },

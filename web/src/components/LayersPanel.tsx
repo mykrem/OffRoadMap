@@ -1,4 +1,5 @@
-import { t } from '../i18n';
+import { lang, t } from '../i18n';
+import { LEGEND_GROUPS, poiName, poiSvg } from '../poiicons';
 import { COLORS, type ColorBy, type Flavor, type MapSettings, type Vehicle } from '../mapstyle';
 import type { Overlays } from './MapView';
 import { Sheet, Toggle } from './ui';
@@ -75,6 +76,16 @@ export function LayersPanel(props: {
         <Toggle label={t('overlayFords')} checked={o.fords} onChange={set('fords')} />
         <Toggle label={t('overlayPois')} checked={o.pois} onChange={set('pois')} />
       </div>
+      <details class="poi-legend">
+        <summary>{t('poiLegend')}</summary>
+        {LEGEND_GROUPS.map((g) => (
+          <ul>
+            {g.map((k) => (
+              <li key={k}><span dangerouslySetInnerHTML={{ __html: poiSvg(k, 24) }} />{poiName(k, lang === 'hu')}</li>
+            ))}
+          </ul>
+        ))}
+      </details>
 
       <h3>{t('groupRelief')}</h3>
       <div class="group">

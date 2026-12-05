@@ -390,3 +390,15 @@ textarea.field { resize: vertical; }
 .update-banner .btn { flex: none; }
 @media (min-width: 760px) { .update-banner { left: auto; width: 420px; } }
 @keyframes slide-down { from { transform: translateY(-20px); opacity: 0; } }
+
+/* ---------- POI pictograms ---------- */
+.poi-ico { line-height: 0; flex: none; }
+.popup-head { display: flex; align-items: center; gap: 10px; margin: 0 18px 4px 0; }
+.popup-head svg { flex: none; }
+.popup-head small { display: block; color: var(--muted); font-size: 12px; }
+.poi-legend { margin-top: 8px; background: var(--surface); border-radius: var(--r-md); padding: 10px 14px; font-size: 14px; }
+.poi-legend summary { cursor: pointer; font-weight: 500; color: var(--accent); }
+.poi-legend ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.poi-legend ul + ul { border-top: 0.5px solid var(--separator); padding-top: 10px; }
+.poi-legend li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.poi-legend li span { line-height: 0; flex: none; }

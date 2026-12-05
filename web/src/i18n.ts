@@ -356,6 +356,7 @@ const hu = {
   updateRecording: 'A folyamatban lévő felvétel újraindítás után is megmarad.',
   later: 'Később',
   restart: 'Újraindítás',
+  poiLegend: 'Jelmagyarázat: pontok',
 };
 
 type Dict = typeof hu;
@@ -702,6 +703,7 @@ const en: Dict = {
   updateRecording: 'Your ongoing recording is kept across the restart.',
   later: 'Later',
   restart: 'Restart',
+  poiLegend: 'Legend: points',
 };
 
 export type Lang = 'hu' | 'en';

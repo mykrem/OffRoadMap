@@ -1,4 +1,5 @@
 import type { StyleSpecification, LayerSpecification, ExpressionSpecification, SourceSpecification } from 'maplibre-gl';
+import { BARRIER_ICON_EXPR, POI_ICON_EXPR } from './poiicons';
 import { layers as basemapLayers, namedFlavor } from '@protomaps/basemaps';
 import { lang } from './i18n';
 
@@ -185,7 +186,7 @@ export const OFFROAD_LAYER_IDS = ['orm-offroad-casing', 'orm-offroad-solid', 'or
 export const OFFROAD_COLORED_IDS = ['orm-offroad-solid', 'orm-offroad-dashed'];
 export const BARRIER_LAYER_IDS = ['orm-barriers'];
 export const FORD_LAYER_IDS = ['orm-fords'];
-export const POI_LAYER_IDS = ['orm-pois', 'orm-pois-label'];
+export const POI_LAYER_IDS = ['orm-pois'];
 export const AREA_LAYER_IDS = ['orm-areas-fill', 'orm-areas-line'];
 export const HILLSHADE_LAYER_IDS = ['orm-hillshade'];
 export const CONTOUR_LAYER_IDS = ['orm-contours', 'orm-contours-label'];
@@ -274,40 +275,30 @@ function offroadSymbolLayers(s: MapSettings): LayerSpecification[] {
       paint: { 'text-color': '#2b2116', 'text-halo-color': '#fff', 'text-halo-width': 2 },
     } as LayerSpecification,
     {
-      id: 'orm-fords', type: 'circle', source: 'offroad', 'source-layer': 'fords', minzoom: 13,
-      paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 3.5, 16, 6],
-        'circle-color': '#5ac8fa', 'circle-stroke-color': '#0b4f6c', 'circle-stroke-width': 1.5,
+      id: 'orm-fords', type: 'symbol', source: 'offroad', 'source-layer': 'fords', minzoom: 13,
+      layout: {
+        'icon-image': 'poi-ford', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.7, 16, 0.95],
+        'icon-allow-overlap': true, 'icon-ignore-placement': true,
       },
     },
     {
-      id: 'orm-barriers', type: 'circle', source: 'offroad', 'source-layer': 'barriers', minzoom: 13,
-      paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 6],
-        'circle-color': ['match', ['get', 'barrier'], ['gate', 'lift_gate', 'swing_gate', 'sliding_gate'], '#ff3b30', '#3a3a3c'],
-        'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5,
+      id: 'orm-barriers', type: 'symbol', source: 'offroad', 'source-layer': 'barriers', minzoom: 13,
+      layout: {
+        'icon-image': BARRIER_ICON_EXPR, 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.65, 16, 0.9],
+        'icon-allow-overlap': true, 'icon-ignore-placement': true,
       },
     },
     {
-      id: 'orm-pois', type: 'circle', source: 'offroad', 'source-layer': 'pois', minzoom: 13,
-      paint: {
-        'circle-radius': 5,
-        'circle-color': [
-          'case',
-          ['==', ['get', 'amenity'], 'fuel'], '#1c1c1e',
-          ['any', ['==', ['get', 'amenity'], 'drinking_water'], ['==', ['get', 'amenity'], 'water_point'], ['==', ['get', 'natural'], 'spring']], '#0a84ff',
-          ['==', ['get', 'tourism'], 'camp_site'], '#30a14e',
-          ['==', ['get', 'tourism'], 'viewpoint'], '#af52de',
-          ['==', ['get', 'natural'], 'peak'], '#8e5b3a',
-          '#ff7a1a',
-        ],
-        'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5,
+      id: 'orm-pois', type: 'symbol', source: 'offroad', 'source-layer': 'pois', minzoom: 12,
+      layout: {
+        'icon-image': POI_ICON_EXPR,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.7, 16, 1],
+        'icon-allow-overlap': ['step', ['zoom'], false, 15, true],
+        'symbol-sort-key': ['case', ['==', ['get', 'natural'], 'peak'], 2, 1],
+        'text-field': ['step', ['zoom'], '', 14, ['coalesce', ['get', 'name'], '']],
+        'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.25], 'text-anchor': 'top',
+        'text-optional': true, 'text-max-width': 8,
       },
-    },
-    {
-      id: 'orm-pois-label', type: 'symbol', source: 'offroad', 'source-layer': 'pois', minzoom: 14,
-      filter: ['has', 'name'],
-      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
       paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.4 },
     },
   ];

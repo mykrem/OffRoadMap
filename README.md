@@ -14,7 +14,7 @@ Saját üzemeltetésű, **offline is működő offroad térkép Európához**: t
   - **úthelyzet**: nyitott, **lezárt** (szaggatott), **szezonális** (pl. `motor_vehicle:conditional`, `seasonal`, `winter_road`)
   - váltható **behajtási színezésre** a kiválasztott jármű szerint (`motorcar` / `motorcycle` / `atv` → `motor_vehicle` → `vehicle` → `access`):
     zöld = engedélyezett, narancs = célforgalom/korlátozott, piros = tilos, lila = nincs adat
-  - sorompók/kapuk, gázlók, hasznos pontok (kút, forrás, kemping, kilátó, menedékház)
+  - minden ponttípus saját piktogrammal: kapuk, sorompók, lánc, oszlop, betontömb, marharács, gázló; benzinkút, ivóvíz, forrás, WC, autó- és gumiszerviz, kemping, lakókocsi-kemping, pihenőhely, esőbeálló, kunyhó, menedékház, kilátó, csúcs (jelmagyarázat a Rétegek panelen)
   - koppintásra részletek (nehézség, státusz, burkolat, minőség, behajtás…)
 - **3D domborzat**: terepmodell (3D döntés), domborzatárnyékolás és szintvonalak – offline is
 - **Területhatárok**: védett területek, katonai és magánterületek (OSM), **Natura 2000** területek (EEA adat, lásd lent)

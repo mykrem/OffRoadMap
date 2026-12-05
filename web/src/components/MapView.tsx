@@ -15,9 +15,10 @@ import { listRegions, onPacksChanged } from '../offline';
 import { contourTilesUrl } from '../terrain';
 import { loadNatura } from '../natura';
 import { addWaypointIcons, catById } from '../wpcats';
+import { addPoiIcons, handleMissingPoiIcon, poiKind, poiName, poiSvg } from '../poiicons';
 import { addPlannerPoint } from '../planner';
 import { community, communitySelected, loadCommunity } from '../community';
-import { t } from '../i18n';
+import { lang, t } from '../i18n';
 
 export interface Overlays {
   offroad: boolean;
@@ -354,6 +355,14 @@ function featurePopupHtml(f: MapGeoJSONFeature, s: MapSettings) {
     ['tourism', p.tourism], ['natural', p.natural], ['ele', p.ele], ['ford', p.ford],
   ];
   const body = rows.filter(([, v]) => v != null && v !== '' && v !== 'unknown').map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v!)}</td></tr>`).join('');
+  const kind = layerId === 'orm-pois' ? poiKind(p) : layerId === 'orm-barriers' ? (p.barrier || 'gate') : layerId === 'orm-fords' ? 'ford' : null;
+  if (kind) {
+    const kindName = poiName(kind, lang === 'hu');
+    const head = `<div class="popup-head">${poiSvg(kind, 34)}<div><b>${esc(p.name || kindName)}</b>${p.name ? `<small>${esc(kindName)}</small>` : ''}</div></div>`;
+    const kBody = rows.filter(([k, v]) => v != null && v !== '' && !['amenity', 'tourism', 'natural', 'barrier', 'ford'].includes(k))
+      .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v!)}</td></tr>`).join('');
+    return `<div class="feature-popup">${head}<table>${kBody}</table>${layerId === 'orm-pois' ? '' : `<small>${esc(t('legalNote'))}</small>`}</div>`;
+  }
   const title = p.name ? `<b>${esc(p.name)}</b>${p.ref ? ` (${esc(p.ref)})` : ''}` : (p.ref ? `<b>${esc(p.ref)}</b>` : '');
   return `<div class="feature-popup">${title}${head}<table>${body}</table><small>${esc(t('legalNote'))}</small></div>`;
 }
@@ -407,7 +416,9 @@ export function MapView(props: {
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     loadCommunity();
+    map.on('styleimagemissing', (e) => handleMissingPoiIcon(map, e.id));
     map.on('style.load', () => {
+      addPoiIcons(map);
       addUserLayers(map);
       applyOverlays(map, propsRef.current.overlays);
       applyTerrain(map);

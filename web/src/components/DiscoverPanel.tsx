@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { poiKind, poiName, poiSvg } from '../poiicons';
 import type { Feature, MultiLineString, Position } from 'geojson';
-import { fmtDistance, t } from '../i18n';
+import { fmtDistance, lang, t } from '../i18n';
 import { COLORS, DIFFICULTY_COLORS, difficultyOf } from '../mapstyle';
 import { coordsBBox, haversine } from '../geo';
 import { highlight } from '../uistate';
@@ -78,7 +79,7 @@ function collect() {
     return [...out.values()].sort((a, b) => a.dist - b.dist);
   };
   const places = points('protomaps', 'places', (p) => String(p.kind_detail || p.kind || ''));
-  const pois = points('offroad', 'pois', (p) => String(p.amenity || p.tourism || p.natural || ''));
+  const pois = points('offroad', 'pois', (p) => poiKind(p));
   return { tracks: tracks.slice(0, 60), places: places.slice(0, 40), pois: pois.slice(0, 40) };
 }
 
@@ -145,7 +146,8 @@ export function DiscoverPanel(props: { onClose: () => void; focusSearch?: boolea
       <ul class="list compact">
         {places.slice(0, 12).map((p) => (
           <li key={`pl-${p.name}`} onClick={() => flyTo(p.lon, p.lat, 13)}>
-            <div class="grow"><b>{p.name}</b><div class="muted small">{p.kind} · {fmtDistance(p.dist)}</div></div>
+            <span class="poi-ico" dangerouslySetInnerHTML={{ __html: poiSvg(p.kind, 28) }} />
+            <div class="grow"><b>{p.name}</b><div class="muted small">{poiName(p.kind, lang === 'hu')} · {fmtDistance(p.dist)}</div></div>
           </li>
         ))}
       </ul>
