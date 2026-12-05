@@ -29,6 +29,7 @@ import { CarMode } from './components/CarMode';
 import { CommunityPanel, ShareCommunitySheet } from './components/CommunityPanel';
 import { Compass } from './components/Compass';
 import { communitySelected, shareDraft } from './community';
+import { restartToUpdate, updateReady } from './update';
 import { VEHICLES } from './components/LayersPanel';
 import { Sheet, Tabs } from './components/ui';
 import {
@@ -117,6 +118,8 @@ export function App() {
   const car = useStoreValue(carMode);
   const plan = useStoreValue(planner);
   const share = useStoreValue(shareDraft);
+  const update = useStoreValue(updateReady);
+  const [updateLater, setUpdateLater] = useState(false);
   const online = useOnline();
 
   const serverTerrainZ = tilesInfo.v?.terrain?.length ? Math.max(...tilesInfo.v.terrain.map((x) => x.maxzoom)) : null;
@@ -241,7 +244,7 @@ export function App() {
           <button class="hud" onClick={() => setTab('route')}>{t('plannerTitle')} · {plan.points.length} pt</button>
         )}
       </div>
-      {noData && online && !sheetOpen && user?.isAdmin && <div class="banner" onClick={() => setTab('menu')}>{t('noData')}</div>}
+      {noData && online && !sheetOpen && !(update && !updateLater) && user?.isAdmin && <div class="banner" onClick={() => setTab('menu')}>{t('noData')}</div>}
 
       {/* floating controls */}
       {!sheetOpen && !car && (
@@ -261,6 +264,18 @@ export function App() {
             <button class="fab locate-fab" aria-label="GPS" onClick={() => geolocateControl?.trigger()}><IconLocate /></button>
           </div>
         </>
+      )}
+
+      {update && !updateLater && !car && (
+        <div class="update-banner" role="alertdialog" aria-label={t('updateTitle')}>
+          <img src="/logo.svg" alt="" />
+          <div class="grow">
+            <b>{t('updateTitle')}</b>
+            <small>{recorder.state !== 'idle' ? t('updateRecording') : t('updateText')}</small>
+          </div>
+          <button class="btn small" onClick={() => setUpdateLater(true)}>{t('later')}</button>
+          <button class="btn small primary" onClick={() => restartToUpdate()}>{t('restart')}</button>
+        </div>
       )}
 
       <CarMode />

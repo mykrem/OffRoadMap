@@ -351,6 +351,11 @@ const hu = {
   tabToolsS: 'Eszközök',
   tabGoS: 'Felvétel',
   resetNorth: 'Észak felfelé',
+  updateTitle: 'Új verzió érhető el',
+  updateText: 'Indítsd újra az appot a frissítéshez.',
+  updateRecording: 'A folyamatban lévő felvétel újraindítás után is megmarad.',
+  later: 'Később',
+  restart: 'Újraindítás',
 };
 
 type Dict = typeof hu;
@@ -692,6 +697,11 @@ const en: Dict = {
   tabToolsS: 'Tools',
   tabGoS: 'Record',
   resetNorth: 'North up',
+  updateTitle: 'A new version is available',
+  updateText: 'Restart the app to update.',
+  updateRecording: 'Your ongoing recording is kept across the restart.',
+  later: 'Later',
+  restart: 'Restart',
 };
 
 export type Lang = 'hu' | 'en';
