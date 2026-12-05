@@ -80,3 +80,16 @@ export function VehicleIcon(props: { v: string; size?: number }) {
   }
   return <svg {...p}><circle cx="7" cy="17" r="2.3" /><circle cx="17" cy="17" r="2.3" /><path d="M3 15v-3l2-5h10l3 4h2.5v4" /><path d="M9.3 17h5.4M5 11h13" /></svg>;
 }
+export const IconCommunity = () => (
+  <svg {...base}><path d="M3 6.5l5.5-2.5 7 2.5L21 4v13.5L15.5 20l-7-2.5L3 20z" /><path d="M8.5 4v13.5M15.5 6.5V20" /></svg>
+);
+export const IconShare = () => (
+  <svg {...base}><path d="M12 15V3.5M8 7.5l4-4 4 4" /><path d="M7 11H5.5v9.5h13V11H17" /></svg>
+);
+/** North arrow: red tip points north, rotated by the caller. */
+export const IconCompass = (p: { rotate: number }) => (
+  <svg width="26" height="26" viewBox="0 0 24 24" style={{ transform: `rotate(${p.rotate}deg)` }}>
+    <path d="M12 2.5l4 9.5h-8z" fill="#ff3b30" />
+    <path d="M12 21.5l-4-9.5h8z" fill="currentColor" opacity="0.55" />
+  </svg>
+);

@@ -49,7 +49,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #app { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+html, body, #app { margin: 0; height: var(--app-h, 100%); overflow: hidden; background: var(--bg); color: var(--text); }
 body { overscroll-behavior: none; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; }
@@ -63,11 +63,14 @@ a { color: var(--accent); }
 .material { background: var(--material); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 
 /* ---------- map ---------- */
-.app { position: fixed; inset: 0; }
+.app { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100%); }
+/* Solid strip behind the iOS status bar: keeps the clock readable without a blurry map underneath. */
+.status-bg { position: absolute; top: 0; left: 0; right: 0; height: var(--safe-top); background: #0d1410; z-index: 30; pointer-events: none; }
 .map { position: absolute; inset: 0; }
 .maplibregl-ctrl-top-right { top: calc(64px + var(--safe-top)); }
 .maplibregl-ctrl-top-left { top: calc(64px + var(--safe-top)); }
-.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--toolbar-h); }
+.maplibregl-ctrl-bottom-left { bottom: calc(var(--toolbar-h) + 74px); left: 6px; }
+.maplibregl-ctrl-bottom-right { bottom: var(--toolbar-h); }
 .maplibregl-ctrl-geolocate { display: none !important; }
 .maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate) { box-shadow: none; background: none; }
 .maplibregl-ctrl-scale { background: var(--material); color: var(--text); border: 0; border-radius: 6px; font-size: 10px; font-weight: 600; padding: 1px 6px; }
@@ -107,14 +110,15 @@ a { color: var(--accent); }
 .toolbar {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--toolbar-h); padding-bottom: var(--safe-bottom);
   display: flex; z-index: 20; border-top: 0.5px solid var(--separator);
+  padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right));
   background: var(--material); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
 }
 .toolbar button {
   flex: 1; border: 0; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 2px; min-width: 0; padding: 4px 0 2px;
+  justify-content: flex-start; gap: 3px; min-width: 0; padding: 7px 0 2px;
 }
 .toolbar .ico { line-height: 0; }
-.toolbar .lbl { font-size: 10.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: 0; }
+.toolbar .lbl { font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: 0; }
 .toolbar button.active { color: var(--accent); }
 
 /* ---------- bottom sheet ---------- */
@@ -349,3 +353,25 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px color-mix(in s
 .list.tools .cat-icon svg { width: 18px; height: 18px; }
 .searchbar { min-width: 0; }
 .searchbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ---------- compass ---------- */
+.compass { position: absolute; right: 12px; top: calc(66px + var(--safe-top)); z-index: 9; width: 44px; height: 44px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; background: var(--material-strong); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: var(--shadow); color: var(--text); }
+.compass svg { transition: transform 0.15s linear; }
+
+/* ---------- community ---------- */
+.field { width: 100%; display: block; }
+textarea.field { resize: vertical; }
+.community-form h3:first-child { margin-top: 6px; }
+.chip .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.diff-bar { width: 4px; align-self: stretch; border-radius: 2px; flex: none; }
+.pill.neutral { background: var(--fill-2); color: var(--text); display: inline-flex; align-items: center; gap: 4px; }
+.community-head { margin: 4px 0 6px; }
+.community-desc { white-space: pre-wrap; font-size: 15px; line-height: 1.4; background: var(--fill); border-radius: var(--r-md); padding: 10px 12px; }
+.list-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.btn.link { background: none; color: var(--accent); padding: 4px 0; font-weight: 500; }
+.badge-count { background: var(--danger); color: #fff; border-radius: 99px; font-size: 12px; font-weight: 700; min-width: 20px; height: 20px; display: grid; place-items: center; padding: 0 6px; }
+.btn.small svg { width: 18px; height: 18px; vertical-align: -4px; }
+.sheet-open .maplibregl-ctrl-bottom-left, .sheet-open .maplibregl-ctrl-bottom-right { opacity: 0; pointer-events: none; }
+.community-form .row .btn.grow { flex: 1; }

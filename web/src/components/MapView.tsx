@@ -16,6 +16,7 @@ import { contourTilesUrl } from '../terrain';
 import { loadNatura } from '../natura';
 import { addWaypointIcons, catById } from '../wpcats';
 import { addPlannerPoint } from '../planner';
+import { community, communitySelected, loadCommunity } from '../community';
 import { t } from '../i18n';
 
 export interface Overlays {
@@ -31,6 +32,7 @@ export interface Overlays {
   areas: boolean;
   natura2000: boolean;
   members: boolean;
+  community: boolean;
 }
 
 export let mapInstance: MlMap | null = null;
@@ -38,6 +40,7 @@ export let geolocateControl: maplibregl.GeolocateControl | null = null;
 
 const VIEW_KEY = 'mapView';
 const EMPTY_FC: FeatureCollection = { type: 'FeatureCollection', features: [] };
+export const COMMUNITY_COLOR = '#bf5af2';
 
 function tracksFC(): FeatureCollection {
   return {
@@ -128,9 +131,32 @@ function addUserLayers(map: MlMap) {
   map.addSource('user-waypoints', { type: 'geojson', data: waypointsFC() });
   map.addSource('members', { type: 'geojson', data: membersFC() });
   map.addSource('planner', { type: 'geojson', data: plannerFC() });
+  map.addSource('community', { type: 'geojson', data: community.get() as FeatureCollection, promoteId: 'id' });
   map.addLayer({
     id: 'offline-regions', type: 'line', source: 'offline-regions',
     paint: { 'line-color': '#0f766e', 'line-width': 2, 'line-dasharray': [3, 2], 'line-opacity': 0.8 },
+  });
+  // community routes: violet halo + difficulty colour core, so they stand apart from OSM roads
+  map.addLayer({
+    id: 'community-casing', type: 'line', source: 'community',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': COMMUNITY_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 4, 14, 9], 'line-opacity': 0.75 },
+  });
+  map.addLayer({
+    id: 'community-line', type: 'line', source: 'community',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ['match', ['get', 'difficulty'], 0, DIFFICULTY_COLORS[0], 1, DIFFICULTY_COLORS[1], 2, DIFFICULTY_COLORS[2], DIFFICULTY_COLORS[3]],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 14, 3.5],
+    },
+  });
+  map.addLayer({
+    id: 'community-label', type: 'symbol', source: 'community', minzoom: 12,
+    layout: {
+      'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 12,
+      'text-font': ['Noto Sans Medium'], 'text-offset': [0, 1.1], 'symbol-spacing': 400,
+    },
+    paint: { 'text-color': COMMUNITY_COLOR, 'text-halo-color': '#fff', 'text-halo-width': 1.6 },
   });
   map.addLayer({
     id: 'user-tracks-casing', type: 'line', source: 'user-tracks',
@@ -269,6 +295,8 @@ function applyOffroad(map: MlMap, s: MapSettings) {
   for (const id of OFFROAD_COLORED_IDS) if (map.getLayer(id)) map.setPaintProperty(id, 'line-color', color);
 }
 
+const COMMUNITY_LAYER_IDS = ['community-casing', 'community-line', 'community-label'];
+
 function applyOverlays(map: MlMap, o: Overlays) {
   const vis = (ids: string[], on: boolean) => ids.forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
   vis(OFFROAD_LAYER_IDS, o.offroad);
@@ -283,6 +311,7 @@ function applyOverlays(map: MlMap, o: Overlays) {
   vis(['user-waypoints', 'user-waypoints-icon', 'user-waypoints-label'], o.waypoints);
   vis(['members', 'members-label'], o.members);
   vis(['offline-regions'], o.regions);
+  vis(COMMUNITY_LAYER_IDS, o.community);
   if (o.natura2000) addNatura(map).then(() => vis(NATURA_LAYER_IDS, true));
 }
 
@@ -366,7 +395,6 @@ export function MapView(props: {
     mapInstance = map;
     (window as any).ormMap = map;
 
-    map.addControl(new maplibregl.NavigationControl({ showZoom: false, visualizePitch: true }), 'top-right');
     const geo = new maplibregl.GeolocateControl({
       positionOptions: { enableHighAccuracy: true },
       trackUserLocation: true,
@@ -378,6 +406,7 @@ export function MapView(props: {
     geo.on('geolocate', (p) => position.set(p as unknown as GeolocationPosition));
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
+    loadCommunity();
     map.on('style.load', () => {
       addUserLayers(map);
       applyOverlays(map, propsRef.current.overlays);
@@ -393,6 +422,11 @@ export function MapView(props: {
       if (planner.get().active) { addPlannerPoint([e.lngLat.lng, e.lngLat.lat]); return; }
       const wp = map.queryRenderedFeatures(e.point, { layers: ['user-waypoints'].filter((l) => map.getLayer(l)) });
       if (wp.length) { propsRef.current.onWaypointClick(String(wp[0].properties.id)); return; }
+      if (propsRef.current.overlays.community && map.getLayer('community-casing')) {
+        const cbox: [[number, number], [number, number]] = [[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]];
+        const cf = map.queryRenderedFeatures(cbox, { layers: ['community-casing'] });
+        if (cf.length) { communitySelected.set(String(cf[0].properties.id)); return; }
+      }
       const box: [[number, number], [number, number]] = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]];
       const order = [...POI_LAYER_IDS, ...BARRIER_LAYER_IDS, ...FORD_LAYER_IDS, ...OFFROAD_LAYER_IDS];
       const feats = map.queryRenderedFeatures(box, { layers: order.filter((l) => map.getLayer(l)) });
@@ -453,6 +487,7 @@ export function MapView(props: {
       highlight.subscribe(() => setHighlight(map)),
       members.subscribe(() => setData(map, 'members', membersFC())),
       planner.subscribe(() => setData(map, 'planner', plannerFC())),
+      community.subscribe(() => setData(map, 'community', community.get() as FeatureCollection)),
       carMode.subscribe(() => { if (carMode.get()) { geo.trigger(); follow(); } else map.easeTo({ pitch: 0, bearing: 0 }); }),
       recorder.subscribe(() => { if (recorder.last) position.set(recorder.last); }),
     ];

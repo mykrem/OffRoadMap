@@ -21,6 +21,7 @@ Saját üzemeltetésű, **offline is működő offroad térkép Európához**: t
 - **Útvonaltervező**: pontok koppintással, utak mentén vagy egyenesen; járműhöz igazított, földút-preferáló profil
   - netről a Pi tervez ([BRouter](https://github.com/abrensch/brouter)), **net nélkül a telefon** a letöltött offroad rétegből
   - saját track hozzáfűzhető (akár megfordítva), az eredmény trackként menthető
+- **Közösségi térkép**: a felhasználók megoszthatják saját trackjeiket vagy tervezett útvonalaikat (név, jármű, nehézség, leírás) a szerver minden felhasználójával. Külön réteg (lila keret, nehézség szerinti szín), lista távolság szerint, mentés a sajátok közé, jelentés; a beküldő és az admin szerkesztheti/törölheti. Offline is látszik (a telefon gyorsítótárazza).
 - **Helymegosztás csoportokban**: csoport létrehozása → **kód / link** megosztása; csak a csoport tagjai látják egymást, és csak amíg mindketten bekapcsolták. A pozíciót a szerver csak a memóriában tartja (15 perc).
 - **Időjárás**: aktuális szél (irány, lökés), csapadék, 24 órás és többnapos előrejelzés a saját helyzetre vagy a térkép közepére ([Open-Meteo](https://open-meteo.com), a Pi-n keresztül, gyorsítótárral)
 - **Autós mód**: nagy gombok, sebesség, követő térkép (CarPlay / Android Auto PWA-ból nem érhető el, ez a helyettesítője)

@@ -98,6 +98,7 @@ export function LayersPanel(props: {
 
       <h3>{t('groupMine')}</h3>
       <div class="group">
+        <Toggle label={t('overlayCommunity')} checked={o.community} onChange={set('community')} />
         <Toggle label={t('overlayTracks')} checked={o.tracks} onChange={set('tracks')} />
         <Toggle label={t('overlayWaypoints')} checked={o.waypoints} onChange={set('waypoints')} />
         <Toggle label={t('overlayMembers')} checked={o.members} onChange={set('members')} />

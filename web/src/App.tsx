@@ -26,6 +26,9 @@ import { RoutePanel } from './components/RoutePanel';
 import { GroupsPanel } from './components/GroupsPanel';
 import { WeatherPanel } from './components/WeatherPanel';
 import { CarMode } from './components/CarMode';
+import { CommunityPanel, ShareCommunitySheet } from './components/CommunityPanel';
+import { Compass } from './components/Compass';
+import { communitySelected, shareDraft } from './community';
 import { VEHICLES } from './components/LayersPanel';
 import { Sheet, Tabs } from './components/ui';
 import {
@@ -34,11 +37,11 @@ import {
 } from './components/icons';
 
 type Tab = null | 'discover' | 'search' | 'offline' | 'content' | 'tools' | 'go' | 'layers' | 'menu' | 'activity'
-  | 'route' | 'groups' | 'weather';
+  | 'route' | 'groups' | 'weather' | 'community';
 
 const DEFAULT_OVERLAYS: Overlays = {
   offroad: true, barriers: true, fords: true, pois: true, tracks: true, waypoints: true, regions: true,
-  hillshade: true, contours: true, areas: true, natura2000: true, members: true,
+  hillshade: true, contours: true, areas: true, natura2000: true, members: true, community: true,
 };
 
 const DEFAULT_SETTINGS: MapSettings = { flavor: 'terrain', activity: 'dirt', vehicle: '4x4', colorBy: 'difficulty' };
@@ -113,6 +116,7 @@ export function App() {
   const [hasNatura, setHasNatura] = useState(true);
   const car = useStoreValue(carMode);
   const plan = useStoreValue(planner);
+  const share = useStoreValue(shareDraft);
   const online = useOnline();
 
   const serverTerrainZ = tilesInfo.v?.terrain?.length ? Math.max(...tilesInfo.v.terrain.map((x) => x.maxzoom)) : null;
@@ -131,6 +135,14 @@ export function App() {
     api<{ natura2000: unknown }>('/api/overlays').then((o) => setHasNatura(!!o.natura2000)).catch(() => {});
     refreshGroups();
   };
+
+  // the share sheet replaces whatever sheet it was opened from
+  useEffect(() => shareDraft.subscribe(() => { if (shareDraft.get()) setTab(null); }), []);
+
+  // a tap on a community route on the map opens its details
+  useEffect(() => communitySelected.subscribe(() => {
+    if (communitySelected.get()) { setEditWp(null); setTab('community'); }
+  }), []);
 
   useEffect(() => { plannerOptions.vehicle = settings.vehicle; if (planner.get().points.length > 1) recomputePlanner(); }, [settings.vehicle]);
 
@@ -173,11 +185,11 @@ export function App() {
   const open = (tb: Tab) => { setEditWp(null); setTab(tab === tb ? null : tb); };
   const close = () => setTab(null);
   const nav: { id: Tab; icon: () => preact.JSX.Element; label: string }[] = [
-    { id: 'discover', icon: IconDiscover, label: t('navDiscover') },
-    { id: 'offline', icon: IconOffline, label: t('navOffline') },
-    { id: 'content', icon: IconContent, label: t('navContent') },
-    { id: 'tools', icon: IconTools, label: t('navTools') },
-    { id: 'go', icon: IconGo, label: t('navGo') },
+    { id: 'discover', icon: IconDiscover, label: t('tabDiscoverS') },
+    { id: 'offline', icon: IconOffline, label: t('tabOfflineS') },
+    { id: 'content', icon: IconContent, label: t('tabContentS') },
+    { id: 'tools', icon: IconTools, label: t('tabToolsS') },
+    { id: 'go', icon: IconGo, label: t('tabGoS') },
   ];
   const act = ACTIVITIES.find((a) => a.id === settings.activity) || ACTIVITIES[0];
   const veh = VEHICLES.find((v) => v.id === settings.vehicle) || VEHICLES[0];
@@ -193,7 +205,7 @@ export function App() {
   };
 
   return (
-    <div class={`app ${car ? 'car' : ''}`}>
+    <div class={`app ${car ? 'car' : ''} ${sheetOpen || share ? 'sheet-open' : ''}`}>
       <MapView
         settings={settings}
         overlays={overlays}
@@ -205,6 +217,9 @@ export function App() {
         }}
         onWaypointClick={(id) => { setTab(null); setEditWp(id); }}
       />
+
+      <div class="status-bg" />
+      {!car && <Compass threeD={threeD} />}
 
       {/* top bar */}
       {!car && (
@@ -262,12 +277,15 @@ export function App() {
           onGroups={() => setTab('groups')}
           onWeather={() => setTab('weather')}
           onCar={() => { setTab(null); carMode.set(true); }}
+          onCommunity={() => setTab('community')}
         />
       )}
       {!editWp && tab === 'go' && <GoTrackPanel onClose={close} />}
       {!editWp && tab === 'route' && <RoutePanel onClose={close} />}
       {!editWp && tab === 'groups' && user && <GroupsPanel onClose={() => { setJoinCode(null); close(); }} joinCode={joinCode} userId={user.id} />}
       {!editWp && tab === 'weather' && <WeatherPanel onClose={close} />}
+      {!editWp && tab === 'community' && <CommunityPanel onClose={close} isAdmin={!!user?.isAdmin} />}
+      <ShareCommunitySheet vehicle={settings.vehicle} />
       {!editWp && tab === 'layers' && (
         <LayersPanel
           settings={settings} setSettings={setSettings} overlays={overlays} setOverlays={setOverlays}
@@ -307,7 +325,7 @@ export function App() {
         <nav class="toolbar">
           {nav.map((n) => {
             const Icon = n.icon;
-            const active = tab === n.id || (n.id === 'discover' && tab === 'search') || (n.id === 'tools' && (tab === 'route' || tab === 'groups' || tab === 'weather'));
+            const active = tab === n.id || (n.id === 'discover' && tab === 'search') || (n.id === 'tools' && (tab === 'route' || tab === 'groups' || tab === 'weather' || tab === 'community'));
             return (
               <button key={n.id} class={active ? 'active' : ''} onClick={() => open(n.id)}>
                 <span class="ico"><Icon /></span>

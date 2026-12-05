@@ -15,7 +15,7 @@ const FILE = path.join(paths.overlayDir, 'natura2000.geojson');
 const META_KEY = 'overlay:natura2000';
 
 // ---------------------------------------------------------------- geometry helpers
-function simplifyRing(pts, tol) {
+export function simplifyRing(pts, tol) {
   if (pts.length <= 4) return pts;
   const keep = new Uint8Array(pts.length);
   keep[0] = keep[pts.length - 1] = 1;

@@ -11,6 +11,7 @@ import { routingRoutes } from './routing.js';
 import { groupRoutes } from './groups.js';
 import { weatherRoutes } from './weather.js';
 import { overlayRoutes } from './overlays.js';
+import { communityRoutes } from './community.js';
 
 const app = Fastify({
   logger: { level: process.env.LOG_LEVEL || 'info' },
@@ -30,6 +31,7 @@ routingRoutes(app);
 groupRoutes(app);
 weatherRoutes(app);
 overlayRoutes(app);
+communityRoutes(app);
 
 // Fonts & sprites for the map style (Protomaps basemaps-assets, bundled into the image)
 if (fs.existsSync(config.mapAssetsDir)) {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { shareDraft } from '../community';
 import { fmtDistance, t } from '../i18n';
 import { planner, useStoreValue } from '../uistate';
 import {
@@ -88,6 +89,14 @@ export function RoutePanel(props: { onClose: () => void }) {
               if (id) { setSaved(true); setTimeout(() => setSaved(false), 2000); }
             }}>{saved ? '✓' : t('save')}</button>
           </div>
+          <button class="btn" style={{ width: '100%' }} disabled={st.busy} onClick={() => {
+            const coords: [number, number][] = [];
+            for (const l of st.legs) for (const c of l.coords) {
+              const last = coords[coords.length - 1];
+              if (!last || last[0] !== c[0] || last[1] !== c[1]) coords.push([c[0], c[1]]);
+            }
+            if (coords.length > 1) shareDraft.set({ name: name.trim() || `${t('route')} ${new Date().toLocaleDateString()}`, coords });
+          }}>{t('shareCommunity')}</button>
         </>
       )}
     </Sheet>

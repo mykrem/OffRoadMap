@@ -5,6 +5,8 @@ import { downloadText, parseGpx, safeFilename, toGpx } from '../gpx';
 import { coordsBBox, trackStats } from '../geo';
 import { mapInstance } from './MapView';
 import { MaybeSheet } from './ui';
+import { IconShare } from './icons';
+import { shareDraft } from '../community';
 
 const PALETTE = ['#ff6a00', '#e11d48', '#2563eb', '#16a34a', '#9333ea', '#0891b2', '#ca8a04', '#111827'];
 
@@ -63,6 +65,8 @@ export function TracksPanel(props: { onClose: () => void; embedded?: boolean }) 
                 const name = prompt(t('name'), tr.data.name);
                 if (name) saveTrack({ ...tr.data, name }, tr.id);
               }}>✎</button>
+              <button class="btn small" title={t('shareCommunity')} aria-label={t('shareCommunity')}
+                onClick={() => shareDraft.set({ name: tr.data.name, coords: tr.data.coords.map((c) => [c[0], c[1]]) })}><IconShare /></button>
               <button class="btn small" title={t('exportGpx')} onClick={() => downloadText(`${safeFilename(tr.data.name)}.gpx`, toGpx([tr.data]))}>⬇</button>
               <button class="btn small danger" title={t('delete')} onClick={() => { if (confirm(t('confirmDelete'))) deleteItem(tr.id); }}>🗑</button>
             </li>
