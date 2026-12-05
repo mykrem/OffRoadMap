@@ -357,6 +357,16 @@ const hu = {
   later: 'Később',
   restart: 'Újraindítás',
   poiLegend: 'Jelmagyarázat: pontok',
+  compassTitle: 'Iránytű',
+  compassShort: 'GPS menetirány és telefon iránytű',
+  compassEnable: 'Iránytű bekapcsolása',
+  compassDenied: 'Az iránytű-hozzáférés le van tiltva. iPhone-on: Beállítások → Safari → Mozgás és tájolás. Menet közben a GPS menetirány így is működik.',
+  compassUnsupported: 'Ez az eszköz nem ad iránytű-adatot; menet közben a GPS menetirányt használjuk.',
+  compassWaiting: 'Irány keresése…',
+  sourceGps: 'GPS menetirány',
+  sourceCompass: 'Telefon iránytű (mágneses)',
+  compassHint: 'Mozgás közben (kb. 5 km/h felett) a GPS menetirányát mutatja, ez autóban pontosabb. Álló helyzetben a telefon iránytűjét; ha pontatlan, mozgasd a telefont nyolcas alakban. A GPS gomb második koppintására a térkép a menetiránnyal együtt fordul.',
+  headingUp: 'Menetirány felfelé',
 };
 
 type Dict = typeof hu;
@@ -704,6 +714,16 @@ const en: Dict = {
   later: 'Later',
   restart: 'Restart',
   poiLegend: 'Legend: points',
+  compassTitle: 'Compass',
+  compassShort: 'GPS course and phone compass',
+  compassEnable: 'Enable compass',
+  compassDenied: 'Compass access is blocked. On iPhone: Settings → Safari → Motion & Orientation. While moving, the GPS course still works.',
+  compassUnsupported: 'This device has no compass data; the GPS course is used while moving.',
+  compassWaiting: 'Finding direction…',
+  sourceGps: 'GPS course',
+  sourceCompass: 'Phone compass (magnetic)',
+  compassHint: 'While moving (above ~5 km/h) it shows the GPS course, which is more accurate in a car. Standing still it uses the phone compass; if it is off, move the phone in a figure eight. Tap the GPS button twice to turn the map with your heading.',
+  headingUp: 'Heading up',
 };
 
 export type Lang = 'hu' | 'en';

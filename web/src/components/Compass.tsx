@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { mapInstance } from './MapView';
+import { locMode } from '../uistate';
 import { IconCompass } from './icons';
 
 /** Appears only while the map is rotated or tilted; a tap turns it north-up (and flat in 2D). */
@@ -24,7 +25,10 @@ export function Compass(props: { threeD: boolean }) {
   const tilted = !props.threeD && view.pitch > 0.5;
   if (!rotated && !tilted) return null;
   return (
-    <button class="compass" aria-label={t('resetNorth')} onClick={() => mapInstance?.easeTo({ bearing: 0, ...(props.threeD ? {} : { pitch: 0 }) })}>
+    <button class="compass" aria-label={t('resetNorth')} onClick={() => {
+      if (locMode.get() === 'heading') { locMode.set('follow'); return; }
+      mapInstance?.easeTo({ bearing: 0, ...(props.threeD ? {} : { pitch: 0 }) });
+    }}>
       <IconCompass rotate={-view.bearing} />
     </button>
   );

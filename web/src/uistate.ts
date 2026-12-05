@@ -57,3 +57,6 @@ export const members = createStore<MemberPosition[]>([]);
 
 /** Car mode (big buttons, follow + heading-up). */
 export const carMode = createStore<boolean>(false);
+
+/** GPS button mode: not following / follow north-up / follow heading-up (map turns with you). */
+export const locMode = createStore<'off' | 'follow' | 'heading'>('off');

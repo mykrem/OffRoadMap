@@ -1,4 +1,5 @@
 import { fmtDistance, t } from '../i18n';
+import { heading } from '../heading';
 import { haversine } from '../geo';
 import { useStore } from '../store';
 import { bearing, navTarget, position, useStoreValue } from '../uistate';
@@ -48,6 +49,7 @@ export function GoTrackPanel(props: { onClose: () => void }) {
 export function NavHud(props: { hu: boolean }) {
   const target = useStoreValue(navTarget);
   const pos = useStoreValue(position);
+  const head = useStoreValue(heading);
   if (!target) return null;
   if (!pos) return <div class="hud nav">🧭 {target.name} · …</div>;
   const here: [number, number] = [pos.coords.longitude, pos.coords.latitude];
@@ -55,7 +57,7 @@ export function NavHud(props: { hu: boolean }) {
   const b = bearing(here, [target.lon, target.lat]);
   return (
     <div class="hud nav">
-      <span class="arrow" style={{ transform: `rotate(${b - 90}deg)` }}>➤</span>
+      <span class="arrow" style={{ transform: `rotate(${(head && Date.now() - head.at < 15000 ? b - head.deg : b) - 90}deg)` }}>➤</span>
       <span class="nav-name">{target.name}</span>
       <b>{fmtDistance(d)}</b>
       <span>{compassDir(b, props.hu)} {Math.round(b)}°</span>

@@ -24,6 +24,7 @@ Saját üzemeltetésű, **offline is működő offroad térkép Európához**: t
 - **Közösségi térkép**: a felhasználók megoszthatják saját trackjeiket vagy tervezett útvonalaikat (név, jármű, nehézség, leírás) a szerver minden felhasználójával. Külön réteg (lila keret, nehézség szerinti szín), lista távolság szerint, mentés a sajátok közé, jelentés; a beküldő és az admin szerkesztheti/törölheti. Offline is látszik (a telefon gyorsítótárazza).
 - **Helymegosztás csoportokban**: csoport létrehozása → **kód / link** megosztása; csak a csoport tagjai látják egymást, és csak amíg mindketten bekapcsolták. A pozíciót a szerver csak a memóriában tartja (15 perc).
 - **Időjárás**: aktuális szél (irány, lökés), csapadék, 24 órás és többnapos előrejelzés a saját helyzetre vagy a térkép közepére ([Open-Meteo](https://open-meteo.com), a Pi-n keresztül, gyorsítótárral)
+- **GPS iránytű**: iránykúp a saját pozíción; a GPS gomb második koppintására a térkép a menetiránnyal együtt fordul. Menet közben a GPS haladási irányát, álló helyzetben a telefon iránytűjét használja. Külön *Iránytű* panel (Eszközök) fokokkal, égtájjal, koordinátával, magassággal, sebességgel és a navigációs cél irányával.
 - **Autós mód**: nagy gombok, sebesség, követő térkép (CarPlay / Android Auto PWA-ból nem érhető el, ez a helyettesítője)
 - **Offline térképek**:
   - **teljes ország** letöltése a telefonra (a szerverre telepített országokból), vagy

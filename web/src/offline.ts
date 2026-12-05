@@ -74,7 +74,6 @@ export async function loadPacks() {
 }
 
 const area = (b: BBox) => (b[2] - b[0]) * (b[3] - b[1]);
-const EMPTY = { data: new ArrayBuffer(0) };
 
 /** A tile from the offline packs, else from the server; null if not available. */
 export async function getTile(layer: string, z: number, x: number, y: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
@@ -120,7 +119,8 @@ export function registerTileProtocol() {
     const m = params.url.match(/^orm:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/);
     if (!m) throw new Error(`bad tile url ${params.url}`);
     const data = await getTile(m[1], +m[2], +m[3], +m[4], abort.signal);
-    return data ? { data } : EMPTY;
+    // a fresh buffer every time: MapLibre transfers it to the worker, which detaches it
+    return { data: data ?? new ArrayBuffer(0) };
   });
 }
 

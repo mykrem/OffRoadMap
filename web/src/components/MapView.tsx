@@ -8,7 +8,8 @@ import {
   POI_LAYER_IDS, AREA_LAYER_IDS, HILLSHADE_LAYER_IDS, CONTOUR_LAYER_IDS, NATURA_LAYERS, NATURA_LAYER_IDS,
   DIFFICULTY_COLORS, STATUS_COLORS, difficultyOf, statusOf, accessOf, type MapSettings,
 } from '../mapstyle';
-import { carMode, highlight, measure, members, navTarget, planner, position } from '../uistate';
+import { carMode, highlight, locMode, measure, members, navTarget, planner, position } from '../uistate';
+import { heading } from '../heading';
 import { subscribe, tracks, waypoints } from '../store';
 import { recorder } from '../recorder';
 import { listRegions, onPacksChanged } from '../offline';
@@ -413,6 +414,40 @@ export function MapView(props: {
     map.addControl(geo, 'top-right');
     geolocateControl = geo;
     geo.on('geolocate', (p) => position.set(p as unknown as GeolocationPosition));
+    geo.on('trackuserlocationstart', () => { if (locMode.get() === 'off') locMode.set('follow'); });
+    geo.on('trackuserlocationend', () => {
+      // the user moved the map: stop following and turn the map back north-up
+      if (locMode.get() === 'heading' && !carMode.get()) map.easeTo({ bearing: 0, duration: 400 });
+      locMode.set('off');
+    });
+
+    // heading cone on the blue location dot (rotates with the heading, relative to the map)
+    let cone: HTMLDivElement | null = null;
+    const updateCone = () => {
+      const dot = (geo as any)._dotElement as HTMLElement | undefined;
+      const h = heading.get();
+      if (!dot) return;
+      if (!cone || cone.parentElement !== dot) {
+        cone = document.createElement('div');
+        cone.className = 'heading-cone';
+        dot.appendChild(cone);
+      }
+      const fresh = h && Date.now() - h.at < 15000;
+      cone.style.display = fresh ? 'block' : 'none';
+      if (fresh) cone.style.transform = `rotate(${h!.deg - map.getBearing()}deg)`;
+    };
+    // heading-up: turn the map with the heading (marked as a geolocate move so following continues)
+    let lastTurn = 0;
+    const turnMap = () => {
+      const h = heading.get();
+      if (!h || locMode.get() !== 'heading' || carMode.get()) return;
+      const now = Date.now();
+      const diff = Math.abs(((h.deg - map.getBearing() + 540) % 360) - 180);
+      if (diff < 2 || now - lastTurn < 120) return;
+      lastTurn = now;
+      map.rotateTo(h.deg, { duration: 250, easing: (x) => x }, { geolocateSource: true });
+    };
+    map.on('rotate', updateCone);
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     loadCommunity();
@@ -496,6 +531,12 @@ export function MapView(props: {
       navTarget.subscribe(() => setData(map, 'nav-line', navFC())),
       position.subscribe(() => { setData(map, 'nav-line', navFC()); follow(); }),
       highlight.subscribe(() => setHighlight(map)),
+      heading.subscribe(() => { updateCone(); turnMap(); }),
+      position.subscribe(updateCone),
+      locMode.subscribe(() => {
+        if (locMode.get() === 'heading') turnMap();
+        else if (locMode.get() === 'follow' && Math.abs(map.getBearing()) > 0.5) map.rotateTo(0, { duration: 400 }, { geolocateSource: true });
+      }),
       members.subscribe(() => setData(map, 'members', membersFC())),
       planner.subscribe(() => setData(map, 'planner', plannerFC())),
       community.subscribe(() => setData(map, 'community', community.get() as FeatureCollection)),

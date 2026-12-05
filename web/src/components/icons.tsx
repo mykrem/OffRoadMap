@@ -93,3 +93,24 @@ export const IconCompass = (p: { rotate: number }) => (
     <path d="M12 21.5l-4-9.5h8z" fill="currentColor" opacity="0.55" />
   </svg>
 );
+/** Location arrow (following). */
+export const IconLocArrow = (p: { filled?: boolean }) => (
+  <svg width={26} height={26} viewBox="0 0 24 24" fill={p.filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={1.8} stroke-linejoin="round">
+    <path d="M20 4 4 11l7 2 2 7 7-16Z" />
+  </svg>
+);
+/** Location arrow with a heading beam (map turns with you). */
+export const IconLocHeading = () => (
+  <svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={1.8} stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3.5 16.5 20 12 16.8 7.5 20 12 3.5Z" fill="currentColor" />
+    <path d="M5 6.5a9.5 9.5 0 0 1 3-2.4M19 6.5a9.5 9.5 0 0 0-3-2.4" />
+  </svg>
+);
+/** Compass rose glyph for the Tools list. */
+export const IconCompassTool = () => (
+  <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={1.8} stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 5.5 14.2 12h-4.4L12 5.5Z" fill="currentColor" />
+    <path d="M12 18.5 9.8 12h4.4L12 18.5Z" />
+  </svg>
+);

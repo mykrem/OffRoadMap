@@ -402,3 +402,24 @@ textarea.field { resize: vertical; }
 .poi-legend ul + ul { border-top: 0.5px solid var(--separator); padding-top: 10px; }
 .poi-legend li { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .poi-legend li span { line-height: 0; flex: none; }
+
+/* ---------- heading (GPS / compass) ---------- */
+.heading-cone {
+  position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; pointer-events: none;
+  background: conic-gradient(from -26deg, rgba(0, 122, 255, 0.55) 0deg 52deg, transparent 52deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 19%, #000 21%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 19%, #000 21%, transparent 100%);
+  transition: transform 0.2s linear;
+}
+.fab.locate-fab.on { color: #0a84ff; }
+
+.compass-rose { display: grid; place-items: center; margin: 8px auto 4px; position: relative; width: 260px; height: 260px; }
+.compass-rose svg.rose { transition: transform 0.25s linear; }
+.compass-rose .lubber { position: absolute; top: -6px; left: 50%; width: 4px; height: 26px; margin-left: -2px; border-radius: 2px; background: var(--danger); }
+.compass-readout { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+.compass-readout b { font-size: 46px; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; display: block; line-height: 1; }
+.compass-readout span { font-size: 20px; font-weight: 600; color: var(--muted); }
+.compass-src { text-align: center; margin: 4px 0 10px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; background: var(--surface); border-radius: var(--r-md); padding: 12px 14px; font-size: 15px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
